@@ -20,7 +20,7 @@ public sealed class SourceSoundDiagnosticBudgetTests
             $"{SourceBuilder.SoundsFolder}/{new string('&', 55)}{i:D4}.wav").ToArray();
         var pending = inputs.ToDictionary(p => p, _ => wave, StringComparer.OrdinalIgnoreCase);
         var snapshot = new SourceBuilder.Snapshot(project.Root, pending);
-        var built = SourceBuilder.Build(project.Root, new("soundsh.zbd", "sounds", inputs), snapshot, Token);
+        var built = SourceBuilder.Build(project.Root, new("sounds.zbd", "sounds", inputs), snapshot, Token);
         Assert.Equal(inputs.Length, built.Items);
         var members = ArchiveSources.Read(built.Bytes);
         Assert.Equal(inputs.Select(Path.GetFileName), members.Select(m => m.Name));
@@ -44,11 +44,11 @@ public sealed class SourceSoundDiagnosticBudgetTests
         project.Write(SourceBuilder.SoundDefinitions, Encoding.UTF8.GetBytes(
             "( declared.wav HIGH ( 11025 8 1 ) MED ( 11025 8 1 ) LOW ( 11025 8 1 ) )"));
         string destination = Path.Combine(project.Parent, "export");
-        var report = await SourceBuilder.ExportAsync(project.Root, destination, ["soundsh.zbd"], token: Token);
+        var report = await SourceBuilder.ExportAsync(project.Root, destination, ["sounds.zbd"], token: Token);
         Assert.Equal(1, report.Built); Assert.Equal(0, report.Failed);
-        var high = report.Outputs.Single(o => o.Path == "soundsh.zbd");
-        Assert.Equal(new[] { first, second }.Select(name => $"{name} has no HIGH format in sounds.zrd; soundsh.zbd uses the source format."), high.Warnings);
-        var members = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(destination, "soundsh.zbd")));
+        var high = report.Outputs.Single(o => o.Path == "sounds.zbd");
+        Assert.Equal(new[] { first, second }.Select(name => $"{name} has no HIGH format in sounds.zrd; sounds.zbd uses the source format."), high.Warnings);
+        var members = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(destination, "sounds.zbd")));
         Assert.Equal(new[] { first, second, "declared.wav" }.Order(StringComparer.OrdinalIgnoreCase), members.Select(m => m.Name));
         Assert.All(members, m => Assert.True(m.Payload.Span.SequenceEqual(wave)));
         Assert.Equal(wave, File.ReadAllBytes(SourceProject.Resolve(project.Root, $"{SourceBuilder.SoundsFolder}/{first}")));
@@ -61,10 +61,10 @@ public sealed class SourceSoundDiagnosticBudgetTests
         byte[] wave = SourceFixture.Tone(SourceFixture.Low, 1, null);
         string[] inputs = [$"{SourceBuilder.SoundsFolder}/a/shared.wav", $"{SourceBuilder.SoundsFolder}/b/SHARED.wav"];
         var snapshot = new SourceBuilder.Snapshot(project.Root, inputs.ToDictionary(p => p, _ => wave));
-        var error = Assert.Throws<InvalidDataException>(() => SourceBuilder.Build(project.Root, new("soundsh.zbd", "sounds", inputs), snapshot, Token));
+        var error = Assert.Throws<InvalidDataException>(() => SourceBuilder.Build(project.Root, new("sounds.zbd", "sounds", inputs), snapshot, Token));
         Assert.Contains("would both become sound", error.Message);
         // The failed operation does not corrupt the snapshot or the next valid build.
-        var retry = SourceBuilder.Build(project.Root, new("soundsh.zbd", "sounds", [inputs[0]]), snapshot, Token);
+        var retry = SourceBuilder.Build(project.Root, new("sounds.zbd", "sounds", [inputs[0]]), snapshot, Token);
         Assert.Equal("shared.wav", Assert.Single(ArchiveSources.Read(retry.Bytes)).Name);
         Assert.Single(retry.Warnings);
     }

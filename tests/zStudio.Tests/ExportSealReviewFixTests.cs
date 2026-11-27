@@ -179,7 +179,7 @@ public sealed class ExportSealReviewFixTests
         await SourceBuilder.ExportAsync(fixture.Project, first, token: Token);
         await Task.Delay(2100, Token);
         await SourceBuilder.ExportAsync(fixture.Project, second, token: Token);
-        string[] archives = ["zrdr.zbd", "m1/zrdr.zbd", "soundsh.zbd"];
+        string[] archives = ["zrdr.zbd", "m1/zrdr.zbd", "sounds.zbd"];
         foreach (string archive in archives)
         {
             byte[] bytes = File.ReadAllBytes(Path.Combine(first, archive));

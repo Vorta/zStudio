@@ -23,7 +23,7 @@ internal sealed class SourceExportSelection
     internal const string Direct3DPack = "direct3d", ThirtyTwoBitPack = "32-bit";
     private const long MiB = 1024 * 1024;
     internal static readonly StringComparer Natural = CultureInfo.InvariantCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
-    private static readonly string[] SharedOrder = ["zrdr.zbd", "interp.zbd", "image.zbd", "image.rgb.zbd", "rgbaimage.zbd", "soundsh.zbd"];
+    private static readonly string[] SharedOrder = ["zrdr.zbd", "interp.zbd", "image.zbd", "image.rgb.zbd", "rgbaimage.zbd", "sounds.zbd", "soundsh.zbd"];
     private static readonly string[] MapOrder = ["gamez.zbd", "anim.zbd", "zrdr.zbd"];
     /// <summary>Every output, by group (as <see cref="Groups"/>) and then by path; the order MCP pages them in.</summary>
     internal IReadOnlyList<SourceExportFile> Files { get; }
@@ -153,6 +153,7 @@ internal sealed class SourceExportSelection
     {
         if (FullSizeRgba(output)) return Normalize($"{GroupOf(output.Path)}/{FullKind(target)}");
         // Keep v1's existing preference keys when the on-disk filenames change.
+        if (target == ExportTarget.V1 && output.Family == "sounds") return "soundsh.zbd";
         if (target == ExportTarget.V1 && output.Pack is { } pack)
         {
             if (pack.Kind == TexturePackKind.RgbaInterface) return "rgbaimage.zbd";

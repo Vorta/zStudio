@@ -133,7 +133,7 @@ public sealed class SourceProjectSafetyTests
         Assert.True(Junction(Path.Combine(fixture.Project, "data", "m2"), outside));
         Assert.Throws<IOException>(() => SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken));
         Directory.Delete(Path.Combine(fixture.Project, "data", "m2"));
-        Assert.Equal(4, SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken).Count);
+        Assert.Equal(5, SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken).Count);
     }
 
     private static bool Junction(string link, string target)

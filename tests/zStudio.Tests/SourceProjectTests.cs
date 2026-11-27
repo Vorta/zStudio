@@ -9,7 +9,7 @@ namespace zStudio.Tests;
 public sealed class SourceProjectTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
-    private static readonly string[] AllOutputs = ["zrdr.zbd", "interp.zbd", "soundsh.zbd", "m1/zrdr.zbd"];
+    private static readonly string[] AllOutputs = ["zrdr.zbd", "interp.zbd", "sounds.zbd", "m1/zrdr.zbd"];
     private static AssetDocument Open(string path) => FormatRegistry.Default.OpenBytes(path, File.ReadAllBytes(path), token: Token);
     private static byte[] Member(AssetDocument doc, string name) { var asset = doc.Assets.Single(a => a.Name == name); return doc.Slice(asset.Offset, asset.Length).ToArray(); }
 
@@ -86,7 +86,8 @@ public sealed class SourceProjectTests
         using var fixture = new SourceFixture();
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         var plan = SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken);
-        Assert.Equal(AllOutputs, plan.Select(p => p.Path));
+        Assert.Equal(AllOutputs, plan.Where(p => ExportTarget.V1.Builds(p)).Select(p => p.Path));
+        Assert.Equal(["sounds.zbd", "soundsh.zbd"], plan.Where(p => p.Family == "sounds").Select(p => p.Path));
         Assert.Equal(["data/m1/zrdr/ai.zrd", "data/m1/zrdr/envmodels/frcgate.zrd"], plan.Single(p => p.Path == "m1/zrdr.zbd").Inputs);
         Assert.Equal(["gamegen/m1.gs", "gamegen/support/common.gw"], plan.Single(p => p.Path == "interp.zbd").Inputs);
         // A new mission folder becomes a new archive; missions are ordered by number.
@@ -122,9 +123,15 @@ public sealed class SourceProjectTests
         Assert.Equal(["mkdir", "%ZBD_DIR%", ""], scripts.Entries[1].Instructions[1].Tokens);
         Assert.Equal(912_000_000u, scripts.Entries[1].FileTime);
 
-        var high = Open(Path.Combine(exported, "soundsh.zbd"));
+        var high = Open(Path.Combine(exported, "sounds.zbd"));
         Assert.Equal(fixture.WaveA, Member(high, "a.wav"));
         Assert.Equal(fixture.WaveB, Member(high, "b.wav"));
+
+        string v2 = Path.Combine(fixture.Root, "v2");
+        var v2Bank = await SourceBuilder.ExportAsync(fixture.Project, v2, ["soundsh.zbd"], target: ExportTarget.V2, token: Token);
+        Assert.Equal(1, v2Bank.Built);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(exported, "sounds.zbd")), File.ReadAllBytes(Path.Combine(v2, "soundsh.zbd")));
+        Assert.False(File.Exists(Path.Combine(v2, "sounds.zbd")));
     }
 
     [Fact]
@@ -198,18 +205,18 @@ public sealed class SourceProjectTests
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         byte[] extra = SourceFixture.Tone(new(44100, 16, 2), 441, null);
         File.WriteAllBytes(Path.Combine(fixture.Project, "data", "common", "sounds", "c.wav"), extra);
-        var report = await SourceBuilder.ExportAsync(fixture.Project, Path.Combine(fixture.Root, "zbd"), ["soundsh.zbd"], token: Token);
+        var report = await SourceBuilder.ExportAsync(fixture.Project, Path.Combine(fixture.Root, "zbd"), ["sounds.zbd"], token: Token);
         Assert.Contains(report.Outputs[0].Warnings, w => w.Contains("c.wav"));
-        Assert.Equal(extra, Member(Open(Path.Combine(fixture.Root, "zbd", "soundsh.zbd")), "c.wav"));
+        Assert.Equal(extra, Member(Open(Path.Combine(fixture.Root, "zbd", "sounds.zbd")), "c.wav"));
         // Sounds are found by name, so a second a.wav in a subfolder is refused.
         Directory.CreateDirectory(Path.Combine(fixture.Project, "data", "common", "sounds", "extra"));
         File.WriteAllBytes(Path.Combine(fixture.Project, "data", "common", "sounds", "extra", "A.wav"), fixture.WaveB);
-        var duplicate = (await SourceBuilder.CheckAsync(fixture.Project, ["soundsh.zbd"], token: Token)).Outputs.Single();
+        var duplicate = (await SourceBuilder.CheckAsync(fixture.Project, ["sounds.zbd"], token: Token)).Outputs.Single();
         Assert.Equal("failed", duplicate.Status); Assert.Contains("both become sound", duplicate.Error);
         Directory.Delete(Path.Combine(fixture.Project, "data", "common", "sounds", "extra"), true);
         // A sound that cannot be converted is reported with its source.
         File.WriteAllBytes(Path.Combine(fixture.Project, "data", "common", "sounds", "a.wav"), [1, 2, 3]);
-        var failed = (await SourceBuilder.CheckAsync(fixture.Project, ["soundsh.zbd"], token: Token)).Outputs.Single();
+        var failed = (await SourceBuilder.CheckAsync(fixture.Project, ["sounds.zbd"], token: Token)).Outputs.Single();
         Assert.Equal("failed", failed.Status); Assert.Contains("data/common/sounds/a.wav", failed.Error);
     }
 

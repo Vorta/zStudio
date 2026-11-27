@@ -111,9 +111,9 @@ public sealed class ReconstructionPlanningReviewFixTests
         byte[] wave = SourceFixture.Tone(SourceFixture.Low, 400, null);
         fixture.Write(deep, wave); fixture.Write(near, wave.ToArray());
         string destination = Path.Combine(fixture.Root, "game");
-        var report = await SourceBuilder.ExportAsync(fixture.Project, destination, ["soundsh.zbd"], token: Token);
+        var report = await SourceBuilder.ExportAsync(fixture.Project, destination, ["sounds.zbd"], token: Token);
         Assert.Equal("built", Assert.Single(report.Outputs).Status);
-        var members = ArchiveSources.Read(await File.ReadAllBytesAsync(Path.Combine(destination, "soundsh.zbd"), Token));
+        var members = ArchiveSources.Read(await File.ReadAllBytesAsync(Path.Combine(destination, "sounds.zbd"), Token));
         Assert.Equal("", members.Single(m => m.Name == "c.wav").SourceField);
         Assert.Equal("data\\common\\sounds\\d.wav", members.Single(m => m.Name == "d.wav").SourceField);
     }

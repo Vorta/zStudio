@@ -157,7 +157,7 @@ public sealed class SourceProjectCorpusTests
                     Assert.DoesNotContain(tokens, t => t.EndsWith(".tif", StringComparison.OrdinalIgnoreCase));
                 }
             var shippedSounds = Members(Path.Combine(corpus, "soundsh.zbd"));
-            var rebuiltSounds = Members(Path.Combine(exported, "soundsh.zbd"));
+            var rebuiltSounds = Members(Path.Combine(exported, "sounds.zbd"));
             Assert.Equal(shippedSounds.Keys.Order(StringComparer.OrdinalIgnoreCase), rebuiltSounds.Keys.Order(StringComparer.OrdinalIgnoreCase));
             foreach (var (name, bytes) in shippedSounds)
             {

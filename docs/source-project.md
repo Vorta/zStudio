@@ -49,7 +49,7 @@ Every file goes where the original tree had it, as far as the shipped files reco
 | --- | --- |
 | `zrdr.zbd`, `mN\zrdr.zbd` | the `.zrd` files in the common or mission `zrdr` folders, compiled; the common `zrdr.zbd` also packs the `.ttf` files under `data\common\fonts` unchanged |
 | `interp.zbd` | `gamegen\*.gs` and `gamegen\support\*.gw`, tokenized |
-| `soundsh.zbd` | High-quality samples from `data/common/sounds/*.wav`, converted as declared by `sounds.zrd` |
+| `sounds.zbd` (v1) or `soundsh.zbd` (v2) | High-quality samples from `data/common/sounds/*.wav`, converted as declared by `sounds.zrd` |
 | `image.zbd` | the interface PNGs |
 | `mN/rtexture<N>.zbd` | 16-bit Direct3D textures from the mission and the assets used by its world |
 | `image.rgb.zbd`, `mN/rtexture<N>.rgb.zbd` (v1) or `rgbaimage.zbd`, `mN/rgbatexture<N>.zbd` (v2) | The interface and mission sources in [32-bit packs](#32-bit-packs) |
@@ -84,7 +84,7 @@ A progress window shows the file being built; **Cancel** or **Escape** stops it.
 
 Check and export also list in Problems each node the game finds by name as a mission loads (animation roots, texture-effect `FindNode`), with the node it finds. Where several nodes share a name the game takes the one made last; an export that changes which node a lookup finds warns about it.
 
-MCP: `zstudio_source_export` (without `destination` it checks; `outputs` selects files; `overwrite` allows replacing; `target`, required, chooses the game: `v1` for reRECOIL v1 (version-15 worlds, format-28 animations, both Direct3D depths and the high-quality sound bank), or `v2` for reRECOIL v2 ([version-200](zbd-v200.md) worlds and format-200 animations, which hold more materials, grid-cell nodes, craters, animations and animation lists, the 32-bit packs, the 16-bit Direct3D packs and `soundsh.zbd` only); the window exports for its own game), `zstudio_source_status` (each output's `targets`), and `zstudio_source_export_selection` (read or change the window's remembered checkboxes of a game, by file, mission, column, section or pack box, its destination and the game it opens on, without exporting).
+MCP: `zstudio_source_export` (without `destination` it checks; `outputs` selects files; `overwrite` allows replacing; `target`, required, chooses the game: `v1` for reRECOIL v1 (version-15 worlds, format-28 animations, both Direct3D depths and `sounds.zbd`), or `v2` for reRECOIL v2 ([version-200](zbd-v200.md) worlds and format-200 animations, which hold more materials, grid-cell nodes, craters, animations and animation lists, the 32-bit packs, the 16-bit Direct3D packs and `soundsh.zbd` only); the window exports for its own game), `zstudio_source_status` (each output's `targets`), and `zstudio_source_export_selection` (read or change the window's remembered checkboxes of a game, by file, mission, column, section or pack box, its destination and the game it opens on, without exporting).
 
 ## Texture packs
 

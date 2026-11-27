@@ -31,7 +31,7 @@ public sealed class ImportRound15Tests
         File.WriteAllText(path, new string('(', 80) + text + new string(')', 80));
         string output = Path.Combine(fixture.Root, "export");
         await SourceBuilder.ExportAsync(fixture.Project, output, token: Token);
-        var wave = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(output, "soundsh.zbd"))).Single(m => m.Name == "a.wav").Payload;
+        var wave = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(output, "sounds.zbd"))).Single(m => m.Name == "a.wav").Payload;
         Assert.Equal(SourceFixture.Low, WaveConverter.Format(wave));
     }
 

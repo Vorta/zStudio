@@ -479,7 +479,7 @@ public sealed class WorldReviewRegressionTests
         const string last = "data/common/sounds/last.wav";
         files.Add(last, "invalid!"u8.ToArray());
         SourceBuilder.Snapshot snapshot = new(p.Root, files);
-        Assert.Throws<InvalidDataException>(() => SourceBuilder.Build(p.Root, new("soundsh.zbd", "sounds", files.Keys.ToArray()), snapshot, Token));
+        Assert.Throws<InvalidDataException>(() => SourceBuilder.Build(p.Root, new("sounds.zbd", "sounds", files.Keys.ToArray()), snapshot, Token));
         Assert.DoesNotContain(last, snapshot.Dependencies());
     }
 

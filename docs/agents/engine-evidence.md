@@ -208,6 +208,8 @@ How the lost build tool's `LoadGameGen` loaded a file [D, from the shipped slots
 - **Variants:** `vehicle_*`/`puppies_*` variants are chosen only when a loose file of that name exists; their data still comes from the archive. `aiv.zrd` is fixed.
 - **Shipped data** [D]: the only name in both the common and a mission archive is `anim.zrd`. The common archive holds `effects.zrd`, `sounds.zrd`, `pickup.zrd`, `vehicle*.zrd`; missions hold `ai.zrd`, `aiv*.zrd`, `puppies*.zrd`, `startanims.zrd` and `net_NN.zrd`. The game never requests `location.zrd`, `aiv_easy.zrd`/`aiv_hard.zrd`, `cockpit.zrd`, `fonts.zrd`, `rcochet1.zrd`.
 
+The reRECOIL v1 sample loader (`zSndSampleSet::Init`) opens `sounds.zbd` for high-quality WAV samples. It checks the current directory, then the sound search path, and looks up missing samples as loose WAVs. The v2 exporter targets `soundsh.zbd`.
+
 ## Resource schemas
 
 The keys the game reads; anything else is ignored. Types are exact ([Common rules](#common-rules)).

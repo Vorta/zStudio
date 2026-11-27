@@ -83,7 +83,7 @@ Models are glTF 2.0 with external PNG textures; engine attributes live in `extra
 | `zrdr.zbd` | `.zrd` in every `zrdr` folder under `data/common`, `.ttf` under `data/common/fonts` | ZRD compiled, TTF bytes unchanged; named by file name including extension, ordered by source path; both targets |
 | `mN/zrdr.zbd` | `.zrd` under `data/mN/zrdr` | compiled, ordered by source path |
 | `interp.zbd` | `gamegen/*.gs`, `gamegen/support/*.gw` | tokenized; each records its file time |
-| `soundsh/m/l.zbd` | `data/common/sounds/*.wav` | converted to the bank formats of `sounds.zrd`; target V2 builds only `soundsh.zbd` |
+| `sounds.zbd` (v1) or `soundsh.zbd` (v2) | `data/common/sounds/*.wav` | converted to the HIGH formats declared in `sounds.zrd` |
 | `image.zbd` | PNGs in `data/common/{fonts,images}`, `data/mN/images` | authored size, direct colour and Direct3D alpha follow the export's dithering |
 | `mN/rtexture<N>.zbd`, `mN/texture*.zbd` | the mission's texture folders and every texture its world uses | scaled to the pack's budget and colour mode |
 | `image.rgb.zbd`, `mN/rtexture<N>.rgb.zbd` (v1) or `rgbaimage.zbd`, `mN/rgbatexture<N>.zbd` (v2) | the inputs of `image.zbd` and of the mission's packs | 32-bit packs for reRECOIL ([spec](../rgba-packs.md)): RGBA8 at authored size, smaller tiers resampled to their budget |

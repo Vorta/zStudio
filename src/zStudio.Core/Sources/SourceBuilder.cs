@@ -64,7 +64,7 @@ public sealed record SourceExportReport(string? Destination, IReadOnlyList<Sourc
 
 /// <summary>
 /// Builds game files from a source tree, as the original gamegen build did: resource archives from each <c>zrdr</c> folder,
-/// prepared scripts from <c>gamegen</c>, the three sound banks from the best-quality WAVs converted to the formats
+/// prepared scripts from <c>gamegen</c>, each target's high-quality sound bank from WAVs converted to the formats
 /// that <c>sounds.zrd</c> declares, interface images and mission texture packs from PNGs, and each mission world by
 /// running its build script (<c>gamegen/mN.gs</c>) over the glTF model sources, and each mission's animations from
 /// their definitions (<c>data/mN/zrdr/anim.zad</c>) and keyframe scripts against that world. Output must work in the
@@ -162,7 +162,9 @@ public static partial class SourceBuilder
         var scripts = SourceProject.Files(root, SourceProject.GameGenFolder, n => n.EndsWith(".gs", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".gw", StringComparison.OrdinalIgnoreCase), added, token, inventory);
         if (scripts.Count > 0) AddPlan(new("interp.zbd", "scripts", scripts));
         var sounds = SourceProject.Files(root, SoundsFolder, n => n.EndsWith(".wav", StringComparison.OrdinalIgnoreCase), added, token, inventory);
-        if (sounds.Count > 0) AddPlan(new("soundsh.zbd", "sounds", sounds));
+        if (sounds.Count > 0)
+            foreach (var target in ExportTargets.All)
+                AddPlan(new(target.RecoilSoundBank(), "sounds", sounds));
         // Listing data for its mission folders is a scan too: every entry counts, and the token is observed at each.
         var missions = SourceProject.MissionFolders(root, token, inventory: inventory);
         // A world may load any model in the project, and animations any keyframe script; which depends on the sources.
@@ -1665,7 +1667,7 @@ public static partial class SourceBuilder
             {
                 var info = WaveDecoder.Read(source, token);
                 if (declared.TryGetValue(name, out var high)) payload = WaveConverter.Convert(source, high, info, token);
-                else { payload = WaveConverter.ClampCues(source, info, token); warnings.Add($"{name} has no HIGH format in sounds.zrd; soundsh.zbd uses the source format."); }
+                else { payload = WaveConverter.ClampCues(source, info, token); warnings.Add($"{name} has no HIGH format in sounds.zrd; {plan.Path} uses the source format."); }
                 int frames = info.DataLength / info.BlockAlign;
                 foreach (var cue in info.Cues)
                 {

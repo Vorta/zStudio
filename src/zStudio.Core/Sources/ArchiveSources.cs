@@ -4,7 +4,7 @@ using zStudio.Core.Formats;
 
 namespace zStudio.Core.Sources;
 
-/// <summary>ZAR archives: zReader resources (<c>zrdr.zbd</c>) and sound banks (<c>sounds{h,m,l}.zbd</c>).</summary>
+/// <summary>Reads and writes the ZAR containers used for zReader resources and packed WAV samples.</summary>
 internal static class ArchiveSources
 {
     internal const int RecordSize = 148;

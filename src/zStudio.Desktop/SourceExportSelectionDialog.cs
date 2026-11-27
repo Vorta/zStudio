@@ -348,7 +348,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
             AutomationProperties.SetHelpText(segment, TargetLine(of));
             segment.ToolTip = of == ExportTarget.V2
                 ? "Export for reRECOIL v2: worlds and animations of version 200, the 32-bit packs, the 16-bit Direct3D packs that v2 draws until its new renderer (phase 7), and soundsh.zbd, the only sound bank v2 reads (Alt+2)"
-                : "Export for reRECOIL v1: worlds of version 15, animations of format 28, the 16-bit and 32-bit Direct3D packs, and soundsh.zbd (Alt+1)";
+                : "Export for reRECOIL v1: worlds of version 15, animations of format 28, the 16-bit and 32-bit Direct3D packs, and sounds.zbd (Alt+1)";
         }
         ShowPackBoxes();
         destination.ToolTip = $"The folder the game files for {SourceExportSelection.Game(target)} are exported to, remembered for this target in every project; empty: Export asks for one";

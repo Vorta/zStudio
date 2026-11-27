@@ -12,7 +12,7 @@ namespace zStudio.Core.Sources;
 public enum ExportTarget
 {
     /// <summary>
-    /// reRECOIL v1: version-15 worlds, format-28 animations, 16- and 32-bit Direct3D packs and the high-quality sound bank.
+    /// reRECOIL v1: version-15 worlds, format-28 animations, 16- and 32-bit Direct3D packs and the high-quality sound bank <c>sounds.zbd</c>.
     /// A resource archive holding an AI network past version 105's limits is refused.
     /// </summary>
     V1,
@@ -44,7 +44,10 @@ public static class ExportTargets
     /// <summary>The target a <see cref="Name"/> names, or null for another text.</summary>
     public static ExportTarget? Parse(string? name) => name switch { "v1" => ExportTarget.V1, "v2" => ExportTarget.V2, "mw3" => ExportTarget.Mw3, _ => null };
 
-    /// <summary>Match the project game and, for 32-bit textures and images, the filenames its engine opens.</summary>
+    /// <summary>The high-quality sample archive opened by each reRECOIL engine.</summary>
+    internal static string RecoilSoundBank(this ExportTarget target) => target == ExportTarget.V1 ? "sounds.zbd" : "soundsh.zbd";
+
+    /// <summary>Match the project game and the names its engine opens for graphics and sound banks.</summary>
     public static bool Builds(this ExportTarget target, SourceOutputPlan output)
     {
         if (output.Game == GameVariant.MechWarrior3 || target == ExportTarget.Mw3)
@@ -53,12 +56,12 @@ public static class ExportTargets
             return BuildProfiles.RgbaTextureMegabytes(pack.FileName, target) != null;
         if (output.Pack is { Kind: TexturePackKind.RgbaInterface } images)
             return images.FileName.Equals(BuildProfiles.RgbaImages(target).FileName, StringComparison.OrdinalIgnoreCase);
-        return output.Pack?.Kind != TexturePackKind.Software && (output.Family != "sounds" || output.Path.Equals("soundsh.zbd", StringComparison.OrdinalIgnoreCase));
+        return output.Pack?.Kind != TexturePackKind.Software && (output.Family != "sounds" || output.Path.Equals(target.RecoilSoundBank(), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The targets that build this output, as named by MCP.</summary>
     public static string[] Targets(SourceOutputPlan output) => output.Game == GameVariant.MechWarrior3 ? ["mw3"] : [.. All.Where(t => t.Builds(output)).Select(t => t.Name())];
 
     internal static string NotBuilt(this ExportTarget target, SourceOutputPlan output) =>
-        Targets(output) is [var owner] ? $"{output.Path} is a pack that only target {owner} builds." : $"{output.Path} is unavailable for target {target.Name()}.";
+        Targets(output) is [var owner] ? $"{output.Path} is an output that only target {owner} builds." : $"{output.Path} is unavailable for target {target.Name()}.";
 }

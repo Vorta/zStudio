@@ -10,7 +10,7 @@ An export is for one game, its target: the **Export for** switch of the Export Z
 
 | Target | Game | World, animations | Texture and image packs | Sound banks |
 | --- | --- | --- | --- | --- |
-| `v1` | reRECOIL v1 | version 15, format 28 | Direct3D 16-bit (`rtexture<N>.zbd`, `image.zbd`) and [Direct3D 32-bit](rgba-packs.md) (`rtexture<N>.rgb.zbd`, `image.rgb.zbd`) | `soundsh.zbd` |
+| `v1` | reRECOIL v1 | version 15, format 28 | Direct3D 16-bit (`rtexture<N>.zbd`, `image.zbd`) and [Direct3D 32-bit](rgba-packs.md) (`rtexture<N>.rgb.zbd`, `image.rgb.zbd`) | `sounds.zbd` |
 | `v2` | reRECOIL v2 | version 200, format 200 | the [32-bit packs](rgba-packs.md) (`rgbatexture<N>.zbd`, `rgbaimage.zbd`) and the 16-bit Direct3D packs, which reRECOIL v2 draws until its new renderer; no software packs, whose paletted images it cannot use | `soundsh.zbd`, the only bank it reads |
 
 The file names stay `gamez.zbd` and `anim.zbd`, and the resource archives (`zrdr.zbd`) and `interp.zbd` are the same for both targets, except that only target `v2` writes an AI network past Recoil's limits ([AI networks](#ai-networks-version-200)). `zstudio_source_status` lists the targets of each output. Without `outputs` an export builds every file of its target; a listed file of the other target is refused, naming the target that builds it. zStudio's code callers default to `v1`. The window shows only the files of the game it exports for, keeps each game's choices and destination apart, opens on the game it showed last (v1 for a new profile), and **Check source project** checks that game.
