@@ -78,7 +78,7 @@ public sealed class BuildProfileTests
         var plan = SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken);
         var automatic = Assert.Single(plan, p => p.Path == "m1/rtexture32.zbd");
         Assert.Equal((32L << 20, true), (automatic.Pack!.BudgetBytes!.Value, automatic.Automatic));
-        Assert.Equal(["m2/rtexture2.zbd", "m2/rtexture4.zbd", "m2/rtexture8.zbd", "m2/rtexture16.zbd"], plan.Where(p => p.Path.StartsWith("m2/rtexture", StringComparison.Ordinal)).Select(p => p.Path));
+        Assert.Equal(["m2/rtexture2.zbd", "m2/rtexture4.zbd", "m2/rtexture8.zbd", "m2/rtexture16.zbd"], plan.Where(p => p.Pack?.Kind == TexturePackKind.Hardware && p.Path.StartsWith("m2/", StringComparison.Ordinal)).Select(p => p.Path));
         // Every mission gets the same fixed Direct3D packs.
         Assert.Equal(plan.Where(p => p.Path.StartsWith("m2/", StringComparison.Ordinal) && p.Family == "textures").Select(p => p.Path[3..]),
             plan.Where(p => p.Path.StartsWith("m1/", StringComparison.Ordinal) && p.Family == "textures" && !p.Automatic).Select(p => p.Path[3..]));
@@ -116,6 +116,21 @@ public sealed class BuildProfileTests
         Assert.Equal("The m1 textures need 276 MB of texture memory at full size, more than the 256 MB the automatic rtexture pack may hold; rtexture256.zbd holds them reduced to fit.", Assert.Single(capped.Notes));
     }
 
+    [Theory]
+    [InlineData("RTEXTURE16.RGB.ZBD", 16L, null)]
+    [InlineData("RGBATEXTURE64.ZBD", null, 64L)]
+    [InlineData("rtexture8.zbd", null, null)]
+    [InlineData("rgbtexture8.zbd", null, null)]
+    [InlineData("rtexture08.rgb.zbd", null, null)]
+    [InlineData("rtexture4294967296.rgb.zbd", null, null)]
+    [InlineData("rtexture.rgb.zbd", null, null)]
+    public void TrueColorBudgetUsesTheWholeTargetFilename(string name, long? v1, long? v2)
+    {
+        Assert.Equal(v1, BuildProfiles.RgbaTextureMegabytes(name, ExportTarget.V1));
+        Assert.Equal(v2, BuildProfiles.RgbaTextureMegabytes(name, ExportTarget.V2));
+        Assert.Equal(v1 ?? v2, BuildProfiles.RgbaTextureMegabytes(name));
+    }
+
     [Fact]
     public async Task ExportsWarnAboutPacksLeftBehindThatTheGameMayLoad()
     {
@@ -140,9 +155,9 @@ public sealed class BuildProfileTests
         var rgba = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rgbatexture64.zbd"], token: Token, target: ExportTarget.V2);
         Assert.Contains(rgba.Notes, n => n.StartsWith("m1/rgbatexture128.zbd", StringComparison.Ordinal));
         Assert.DoesNotContain(rgba.Notes, n => n.StartsWith("m1/rgbatexture64.zbd", StringComparison.Ordinal));
-        await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "rgbtexture16.zbd"), [1], Token);
-        var v1 = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rgbtexture8.zbd"], token: Token);
+        await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "rtexture16.rgb.zbd"), [1], Token);
+        var v1 = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture8.rgb.zbd"], token: Token);
         Assert.DoesNotContain(v1.Notes, n => n.StartsWith("m1/rgbatexture", StringComparison.Ordinal));
-        Assert.Contains(v1.Notes, n => n.StartsWith("m1/rgbtexture16.zbd", StringComparison.Ordinal));
+        Assert.Contains(v1.Notes, n => n.StartsWith("m1/rtexture16.rgb.zbd", StringComparison.Ordinal));
     }
 }

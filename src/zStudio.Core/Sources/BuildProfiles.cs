@@ -64,18 +64,32 @@ public static class BuildProfiles
     }
 
     /// <summary>The common interface pack retains every PNG's authored dimensions and four color channels.</summary>
-    public const string RgbaImageFile = "rgbaimage.zbd";
-    public static TexturePackVariant RgbaImages { get; } = new(RgbaImageFile, TexturePackKind.RgbaInterface, null, RgbaPack.MaximumSide);
+    public static TexturePackVariant RgbaImages(ExportTarget target) => target switch
+    {
+        ExportTarget.V1 => new("image.rgb.zbd", TexturePackKind.RgbaInterface, null, RgbaPack.MaximumSide),
+        ExportTarget.V2 => new("rgbaimage.zbd", TexturePackKind.RgbaInterface, null, RgbaPack.MaximumSide),
+        _ => throw new ArgumentOutOfRangeException(nameof(target)),
+    };
 
     /// <summary>Minimum budget in MiB of the v2 RGBA pack family.</summary>
     public const int RgbaSmallestMegabytes = 64;
     /// <summary>Name a 32-bit mission archive under its target's memory budget convention.</summary>
-    public static string RgbaTextureFile(long megabytes, ExportTarget target = ExportTarget.V2) => $"{TexturePrefix(target)}{megabytes}.zbd";
+    public static string RgbaTextureFile(long megabytes, ExportTarget target = ExportTarget.V2)
+        => RgbaTextureFile(megabytes.ToString(System.Globalization.CultureInfo.InvariantCulture), target);
 
-    private static string TexturePrefix(ExportTarget target) => target switch
+    /// <summary>The filename pattern shown for a mission tier whose budget depends on its textures.</summary>
+    public static string RgbaTexturePattern(ExportTarget target) => RgbaTextureFile("<N>", target);
+
+    private static string RgbaTextureFile(string budget, ExportTarget target)
     {
-        ExportTarget.V1 => "rgbtexture",
-        ExportTarget.V2 => "rgbatexture",
+        var (prefix, suffix) = TextureNameParts(target);
+        return $"{prefix}{budget}{suffix}";
+    }
+
+    private static (string Prefix, string Suffix) TextureNameParts(ExportTarget target) => target switch
+    {
+        ExportTarget.V1 => ("rtexture", ".rgb.zbd"),
+        ExportTarget.V2 => ("rgbatexture", ".zbd"),
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 
@@ -96,11 +110,10 @@ public static class BuildProfiles
     public static long? RgbaTextureMegabytes(string fileName, ExportTarget? target = null)
     {
         string name = Path.GetFileName(fileName);
-        if (target == ExportTarget.Mw3 || !name.EndsWith(".zbd", StringComparison.OrdinalIgnoreCase)) return null;
-        string prefix = target == null && name.StartsWith("rgbtexture", StringComparison.OrdinalIgnoreCase)
-            ? "rgbtexture" : TexturePrefix(target ?? ExportTarget.V2);
-        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
-        var digits = name.AsSpan(prefix.Length, name.Length - prefix.Length - 4);
+        if (target == ExportTarget.Mw3) return null;
+        var (prefix, suffix) = TextureNameParts(target ?? (name.EndsWith(".rgb.zbd", StringComparison.OrdinalIgnoreCase) ? ExportTarget.V1 : ExportTarget.V2));
+        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return null;
+        var digits = name.AsSpan(prefix.Length, name.Length - prefix.Length - suffix.Length);
         return digits.Length is >= 1 and <= 10 && digits[0] != '0' && digits.IndexOfAnyExceptInRange('0', '9') < 0
             && long.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) is var megabytes and <= uint.MaxValue ? megabytes : null;
     }

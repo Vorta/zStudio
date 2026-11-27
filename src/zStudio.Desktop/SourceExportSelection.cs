@@ -23,13 +23,13 @@ internal sealed class SourceExportSelection
     internal const string Direct3DPack = "direct3d", ThirtyTwoBitPack = "32-bit";
     private const long MiB = 1024 * 1024;
     internal static readonly StringComparer Natural = CultureInfo.InvariantCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
-    private static readonly string[] SharedOrder = ["zrdr.zbd", "interp.zbd", "image.zbd", "rgbaimage.zbd", "soundsh.zbd"];
+    private static readonly string[] SharedOrder = ["zrdr.zbd", "interp.zbd", "image.zbd", "image.rgb.zbd", "rgbaimage.zbd", "soundsh.zbd"];
     private static readonly string[] MapOrder = ["gamez.zbd", "anim.zbd", "zrdr.zbd"];
     /// <summary>Every output, by group (as <see cref="Groups"/>) and then by path; the order MCP pages them in.</summary>
     internal IReadOnlyList<SourceExportFile> Files { get; }
     /// <summary>Shared files (when the plan has any), then the mission folders in natural order.</summary>
     internal IReadOnlyList<SourceExportSet> Groups { get; }
-    /// <summary>The shared row: zrdr, interp, image, rgbaimage, the high-quality sound bank, then any other by name.</summary>
+    /// <summary>The shared row: zrdr, interp, both image packs, the high-quality sound bank, then any other by name.</summary>
     internal IReadOnlyList<SourceExportFile> SharedFiles { get; }
     internal SourceExportSet? Shared { get; }
     /// <summary>The grid's rows: every group but Shared files.</summary>
@@ -42,7 +42,7 @@ internal sealed class SourceExportSelection
     internal SourceExportSet AllMissions { get; }
     /// <summary>The panel's Direct3D packs box: rtexture packs of every mission (the automatic one too) and image.zbd.</summary>
     internal SourceExportSet Direct3DPacks { get; }
-    /// <summary>The panel's 32-bit packs box: true-color packs of every mission, and rgbaimage.zbd.</summary>
+    /// <summary>The panel's 32-bit packs box: true-color packs of every mission and the target's matching interface pack.</summary>
     internal SourceExportSet ThirtyTwoBitPacks { get; }
     /// <summary>The panel's pack boxes of the target in order, by the names MCP gives them: direct3d and 32-bit for both reRECOIL targets.</summary>
     internal IReadOnlyList<(string Pack, SourceExportSet Set)> PackSets { get; }
@@ -110,7 +110,7 @@ internal sealed class SourceExportSelection
         SharedFiles = Shared == null ? [] : Shared.Files.OrderBy(f => Array.IndexOf(SharedOrder, f.Path.ToLowerInvariant()) is int i and >= 0 ? i : SharedOrder.Length).ThenBy(f => f.Path, Natural).ToArray();
         Missions = groups.Where(g => g != Shared).ToArray();
         List<SourceExportSection> sections = [];
-        foreach (var (id, label, detail) in new[] { (MapSection, "Map files", ""), (HardwareSection, "rtexture", "Direct3D 16-bit"), (RgbSection, "rgbtexture", "Direct3D 32-bit"), (RgbaSection, "rgbatexture", "32-bit") })
+        foreach (var (id, label, detail) in new[] { (MapSection, "Map files", ""), (HardwareSection, "rtexture", "Direct3D 16-bit"), (RgbSection, "rtexture.rgb", "Direct3D 32-bit"), (RgbaSection, "rgbatexture", "32-bit") })
         {
             var columns = kinds.Values.Where(k => k.Section == id).OrderBy(k => k.Order).ThenBy(k => k.Kind, Natural).ToArray();
             if (columns.Length > 0) sections.Add(new SourceExportSection(id, label, detail, columns));
@@ -149,7 +149,17 @@ internal sealed class SourceExportSelection
     };
     /// <summary>The key a choice is remembered by: the normalized path, or for a mission's full-size 32-bit pack its role (<c>m4/full-size rgbatexture</c>).</summary>
     private static string FullKind(ExportTarget target) => target == ExportTarget.V1 ? "full-size rgbtexture" : FullSizeKind;
-    private static string ChoiceKey(SourceOutputPlan output, ExportTarget target) => Normalize(FullSizeRgba(output) ? $"{GroupOf(output.Path)}/{FullKind(target)}" : output.Path);
+    private static string ChoiceKey(SourceOutputPlan output, ExportTarget target)
+    {
+        if (FullSizeRgba(output)) return Normalize($"{GroupOf(output.Path)}/{FullKind(target)}");
+        // Keep v1's existing preference keys when the on-disk filenames change.
+        if (target == ExportTarget.V1 && output.Pack is { } pack)
+        {
+            if (pack.Kind == TexturePackKind.RgbaInterface) return "rgbaimage.zbd";
+            if (pack.Kind == TexturePackKind.Rgba) return Normalize($"{GroupOf(output.Path)}/rgbtexture{pack.BudgetBytes / MiB}.zbd");
+        }
+        return Normalize(output.Path);
+    }
     /// <summary>
     /// A size as the window gives it, in the window's culture: whole MB, one decimal below 1 MB (at least 0.1 MB), GB with one
     /// decimal from 1,000 MB as rounded.
@@ -179,6 +189,8 @@ internal sealed class SourceExportSelection
         if (named) return IsTrueColorSection(section) ? "full" : "auto";
         string stem = name.EndsWith(".zbd", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
         if (section == MapSection) return stem;
+        if (IsTrueColorSection(section) && BuildProfiles.RgbaTextureMegabytes(name) is long budget)
+            return budget.ToString(CultureInfo.InvariantCulture);
         string prefix = section;
         return stem.Length > prefix.Length && stem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? stem[prefix.Length..] : stem;
     }

@@ -88,7 +88,7 @@ public static partial class SourceBuilder
     /// <summary>
     /// Every game file this tree can build, in a stable order; <paramref name="added"/> are pending new files (see
     /// <see cref="SourceWorkspace"/>). Every mission gets the texture packs of <see cref="BuildProfiles.TexturePacks"/> and the
-    /// 32-bit tiers of <see cref="BuildProfiles.RgbaTiers"/>; the interface images become image.zbd and rgbaimage.zbd.
+    /// 32-bit tiers of <see cref="BuildProfiles.RgbaTiers"/>; the interface images become image.zbd and the target's true-color image pack.
     /// Without <paramref name="automaticPacks"/> the automatic packs and the 32-bit tiers are left out: naming them reads every
     /// mission texture's resolved PNG (and, for the automatic pack, its transparency), which listing the worlds or building one
     /// for a preview does not need. With them every pack gets its estimate (<see cref="SourceOutputPlan.Estimate"/>), which
@@ -185,7 +185,12 @@ public static partial class SourceBuilder
             var imagePack = TexturePackVariant.FromFileName("image.zbd")! with { Dithering = dithering };
             AddPlan(new("image.zbd", "images", images) { Pack = imagePack, Estimate = snapshot == null ? null : ImageEstimate(images, imagePack, snapshot, token) });
             // The same images as RGBA8 for both games, at their authored size: no budget, so nothing to plan from their sizes.
-            AddPlan(new(BuildProfiles.RgbaImageFile, "rgbaimages", images) { Pack = BuildProfiles.RgbaImages, Estimate = snapshot == null ? null : RgbaImageEstimate(images, snapshot, token) });
+            var estimate = snapshot == null ? null : RgbaImageEstimate(images, snapshot, token);
+            foreach (var target in ExportTargets.All)
+            {
+                var pack = BuildProfiles.RgbaImages(target);
+                AddPlan(new(pack.FileName, "rgbaimages", images) { Pack = pack, Estimate = estimate });
+            }
         }
         foreach (var mission in missions)
         {
@@ -1407,7 +1412,7 @@ public static partial class SourceBuilder
         }
     }
     /// <summary>
-    /// What rgbaimage.zbd will be, from the interface images' PNG headers (or the run's decodes; nothing is decoded for it):
+    /// The size of the true-color interface pack, from the interface images' PNG headers (or the run's decodes; nothing is decoded for it):
     /// null when an image has no readable header or a name no pack stores, which its build then reports.
     /// </summary>
     internal static PackEstimate? RgbaImageEstimate(IReadOnlyList<string> images, Snapshot snapshot, CancellationToken token)
@@ -1523,13 +1528,13 @@ public static partial class SourceBuilder
         return new(built.Bytes, built.Sizes.Count, [.. plan.Notes, .. warnings, .. built.Warnings])
         { Reduced = [.. built.Reduced.Select(r => new SourceReducedTexture(r.Name, r.Width, r.Height, r.StoredWidth, r.StoredHeight))] };
     }
-    /// <summary>rgbaimage.zbd: the interface images of image.zbd as RGBA8 for both games, each at its authored size (<see cref="RgbaPackBuilder"/>).</summary>
+    /// <summary>Pack the interface images of image.zbd as RGBA8 for the selected game, each at its authored size (<see cref="RgbaPackBuilder"/>).</summary>
     private static Built BuildRgbaImages(SourceOutputPlan plan, Snapshot snapshot, CancellationToken token)
     {
         CheckCount(plan.Path, plan.Inputs.Count);
         List<PackSource> images = [];
         foreach (string input in plan.Inputs) images.Add(Source(input, TextureName(input), 0, false, snapshot, token));
-        var built = RgbaPackBuilder.Build(images, RgbaPackKind.InterfaceImages, 0, BuildProfiles.RgbaImageFile, token);
+        var built = RgbaPackBuilder.Build(images, RgbaPackKind.InterfaceImages, 0, plan.Path, token);
         return new(built.Bytes, built.Sizes.Count, built.Warnings);
     }
     /// <summary>

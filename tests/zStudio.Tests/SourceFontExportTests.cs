@@ -19,7 +19,7 @@ public sealed class SourceFontExportTests
         using SourceWorldFixture fixture = new();
         fixture.Write("data/common/zrdr/value.zrd", "VALUE ( 2 )");
         fixture.Write("data/common/fonts/bitmap.png", File.ReadAllBytes(fixture.Path("data/m1/textures/rock.png")));
-        string[] outputs = target == ExportTarget.V1 ? ["zrdr.zbd", "image.zbd"] : ["zrdr.zbd", "image.zbd", "rgbaimage.zbd"];
+        string[] outputs = ["zrdr.zbd", "image.zbd", target == ExportTarget.V1 ? "image.rgb.zbd" : "rgbaimage.zbd"];
         string before = Path.Combine(fixture.Root, "before"), after = Path.Combine(fixture.Root, "after");
         await SourceBuilder.ExportAsync(fixture.Project, before, outputs, token: Token, target: target);
         var sceneBefore = await SourceWorlds.LoadSceneAsync(fixture.Project, "m1", token: Token);

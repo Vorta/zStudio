@@ -78,14 +78,41 @@ public sealed class CompiledInventoryTests
     {
         using Fixture f = new();
         string low = f.Texture("rtexture1.zbd"), high = f.Texture("texture8.zbd"), image = f.Texture("image.zbd");
+        // A custom pack whose name sorts between the old and new mission filenames can share texture names with the tier.
+        string tier = f.Texture("rtexture8.rgb.zbd"), other = f.Texture("rival.zbd");
         f.Archive("resource.zbd");
         using AssetResolver resolver = new(f.Root);
         string world = Path.Combine(f.Root, "gamez.zbd");
         Assert.Throws<CompiledInventoryCapacityException>(() => resolver.TexturePacks(world, new CompiledInventory(0, 10, Token)));
-        Assert.Equal([high, low, image], resolver.TexturePacks(world, Token));
-        File.Delete(high); Assert.Equal([low, image], resolver.TexturePacks(world, Token));
+        Assert.Equal([high, low, tier, other, image], resolver.TexturePacks(world, Token));
+        File.Delete(high); Assert.Equal([low, tier, other, image], resolver.TexturePacks(world, Token));
         Assert.Throws<OperationCanceledException>(() => resolver.TexturePacks(world, new CancellationToken(true)));
     }
+    [Fact]
+    public async Task RenamedTrueColorPacksKeepCompiledLookupOrder()
+    {
+        using Fixture f = new();
+        PackSource[] sources = [new("shared", "shared", 1, 1, _ => new(1, 1, [20, 40, 60, 255]))];
+        string image = Path.Combine(f.Root, "image.zbd"), rgb = Path.Combine(f.Root, "image.rgb.zbd"), alternate = Path.Combine(f.Root, "rimage.zbd");
+        byte[] legacy = TexturePackBuilder.BuildFromSources(sources, TexturePackVariant.FromFileName("image.zbd")!, Token).Bytes;
+        await File.WriteAllBytesAsync(image, legacy, Token);
+        await File.WriteAllBytesAsync(alternate, legacy, Token);
+        await File.WriteAllBytesAsync(rgb, RgbaPackBuilder.Build(sources, RgbaPackKind.InterfaceImages, 0, "image.rgb.zbd", Token).Bytes, Token);
+        using AssetResolver resolver = new(f.Root);
+        string world = Path.Combine(f.Root, "gamez.zbd");
+        Assert.Equal([image, rgb, alternate], resolver.TexturePacks(world, Token));
+        Assert.Equal(image, (await resolver.BeginTextureLookup(world).ResolveAsync("shared", Token))!.Document.Path);
+        File.Delete(image);
+        Assert.Equal(rgb, (await resolver.BeginTextureLookup(world).ResolveAsync("shared", Token))!.Document.Path);
+
+        // A v1 re-export writes the renamed tier beside any old copy already in the destination.
+        string tier = Path.Combine(f.Root, "rtexture8.rgb.zbd"), obsolete = Path.Combine(f.Root, "rgbtexture8.zbd");
+        byte[] mission = RgbaPackBuilder.Build(sources, RgbaPackKind.MissionTextures, 8, "rtexture8.rgb.zbd", Token).Bytes;
+        await File.WriteAllBytesAsync(obsolete, mission, Token);
+        await File.WriteAllBytesAsync(tier, mission, Token);
+        Assert.Equal(tier, (await resolver.BeginTextureLookup(world).ResolveAsync("shared", Token))!.Document.Path);
+    }
+
     [Fact]
     public async Task PickupAndMw3DiscoveryPropagateCancellationBeforePartialLoading()
     {

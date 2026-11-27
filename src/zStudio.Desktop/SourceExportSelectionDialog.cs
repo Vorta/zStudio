@@ -157,7 +157,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
             _ => "Select or clear all 16-bit Direct3D packs (Alt+R)"),
         new(new() { Content = "Direct3D _32-bit", IsEnabled = false }, PackCount(), PackCaption(), [ExportTarget.V1, ExportTarget.V2],
             _ => "Full-color textures and interface", "ThirtyTwoBitPacks", "Direct3D 32-bit", m => m.ThirtyTwoBitPacks,
-            (t, size) => $"{(t == ExportTarget.V1 ? "rgbtexture" : "rgbatexture")} mission packs and rgbaimage.zbd{size}",
+            (t, size) => $"{BuildProfiles.RgbaTexturePattern(t)} mission packs and {BuildProfiles.RgbaImages(t).FileName}{size}",
             _ => "Select or clear all 32-bit Direct3D packs (Alt+3)"),
     ];
     /// <summary>The pack boxes the shown target has, in order.</summary>
@@ -417,7 +417,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
         legend.Inlines.Clear();
         if (target == ExportTarget.Mw3) { legend.Inlines.Add(new Run("Native MechWarrior 3 1.2 files")); return; }
         var terms = new[] { ("", "gamez", " world · "), ("", "anim", " animations · "), ("", "zrdr", " resources · "), ("16-bit ", "rtexture", " and "),
-            ("32-bit ", target == ExportTarget.V1 ? "rgbtexture" : "rgbatexture", " packs by memory budget · "), ("", "full", " keeps authored dimensions") };
+            ("32-bit ", BuildProfiles.RgbaTexturePattern(target), " packs by memory budget · "), ("", "full", " keeps authored dimensions") };
         foreach (var (before, term, meaning) in terms)
         {
             Run bold = new(term) { FontWeight = FontWeights.SemiBold }; bold.SetResourceReference(TextElement.ForegroundProperty, "TextFillColorSecondaryBrush");
@@ -519,6 +519,8 @@ internal sealed partial class SourceExportSelectionDialog : Window
     /// <summary>A pack box's caption and help text with the estimated size of its files, or without a size (<paramref name="bytes"/> null).</summary>
     private void ShowPackSize(PackBox pack, long? bytes)
     {
+        // Reading and clearing rebind every box, including boxes the current game never displays.
+        if (!pack.Targets.Contains(target)) return;
         string size = bytes is long known ? SourceExportSelection.Size(known) : "";
         string games = pack.Games(target);
         pack.Caption.Text = size.Length > 0 ? $"{games} · about {size}" : games;

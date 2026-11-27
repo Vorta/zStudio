@@ -8,9 +8,9 @@ The retail game never reads them: their names are none of those it opens (`rtext
 
 | File | Holds |
 | --- | --- |
-| `mN\rgbtexture<N>.zbd` | reRECOIL v1 mission textures for N MB of texture memory |
+| `mN\rtexture<N>.rgb.zbd` | reRECOIL v1 mission textures for N MB of texture memory |
 | `mN\rgbatexture<N>.zbd` | reRECOIL v2: every texture of the mission's 16-bit packs, for N MB of texture memory |
-| `rgbaimage.zbd` | the interface images of `image.zbd`, beside it |
+| `image.rgb.zbd` (v1) or `rgbaimage.zbd` (v2) | the interface images of `image.zbd`, beside it |
 
 ### Texture tiers
 
@@ -19,14 +19,14 @@ A mission's texture packs are tiered by texture memory, as its `rtexture<N>` pac
 - Tiers double from 8 MiB for v1 and from 64 MiB for v2.
 - Each mission gets its **full-size tier**: the smallest N whose budget holds every texture at its authored size (the size of its PNG). It is the mission's largest tier.
 - Each smaller tier down to the target's minimum is written too. It holds every texture, reducing them to fit its budget (see [Reduced textures](#reduced-textures)). Each smaller tier reduces at least one texture. Adjacent tiers can store the same pixel dimensions when a reduction fits both budgets. Each archive header records its own tier.
-- A 12 MiB mission has `rgbtexture8.zbd` and `rgbtexture16.zbd` in v1, or `rgbatexture64.zbd` in v2.
+- A 12 MiB mission has `rtexture8.rgb.zbd` and `rtexture16.rgb.zbd` in v1, or `rgbatexture64.zbd` in v2.
 - zStudio writes pack files of at most 512 MiB, header and record table included, so it refuses to export a mission whose full-size tier would be larger, naming its largest textures.
 
 Each pack holds every texture of the mission's 16-bit packs under the same names, in the same record order and with the same edge modes: the textures of the mission's texture folders and those its world brings from other folders, names with numbered mipmap endings (`_1`, `_2`) included.
 
 ### Interface images
 
-A project that builds `image.zbd` also builds `rgbaimage.zbd` for either target: the same images, under the same names and in the same order, each at its authored size (no tiers, no budget). A name `image.zbd` holds more than once (an image in two folders) is stored once, as its first record, the one the game finds; the export warns about the others.
+A project that builds `image.zbd` also builds `image.rgb.zbd` for v1 or `rgbaimage.zbd` for v2: the same images, under the same names and in the same order, each at its authored size (no tiers, no budget). A name `image.zbd` holds more than once (an image in two folders) is stored once, as its first record, the one the game finds; the export warns about the others.
 
 ## Layout
 

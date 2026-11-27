@@ -193,13 +193,13 @@ internal static class SourceProjectMcpChecks
             // or none while a file has none (never a partial sum). The targets (design/export-target-v1-v2.md §4, §5): one plan,
             // each target's outputs (ExportTargets.Builds) and boxes, and each target's own choices.
             {
-                static SourceOutputPlan Rgba(string mission, long megabytes, bool full, string prefix = "rgbatexture") => new($"{mission}/{prefix}{megabytes}.zbd", "rgbatextures", [])
-                { Pack = new($"{prefix}{megabytes}.zbd", TexturePackKind.Rgba, megabytes * MiB, 16384), FullSize = full, Estimate = new(megabytes * MiB / 2, 10, full ? 0 : 3, 100 * MiB) };
-                SourceOutputPlan imagePack = new("rgbaimage.zbd", "rgbaimages", []) { Pack = BuildProfiles.RgbaImages, Estimate = new(5 * MiB, 4, 0, 5 * MiB) };
+                static SourceOutputPlan Rgba(string mission, long megabytes, bool full, ExportTarget target = ExportTarget.V2) => new($"{mission}/{BuildProfiles.RgbaTextureFile(megabytes, target)}", "rgbatextures", [])
+                { Pack = new(BuildProfiles.RgbaTextureFile(megabytes, target), TexturePackKind.Rgba, megabytes * MiB, 16384), FullSize = full, Estimate = new(megabytes * MiB / 2, 10, full ? 0 : 3, 100 * MiB) };
+                static SourceOutputPlan ImagePack(ExportTarget target) => new(BuildProfiles.RgbaImages(target).FileName, "rgbaimages", []) { Pack = BuildProfiles.RgbaImages(target), Estimate = new(5 * MiB, 4, 0, 5 * MiB) };
                 StudioSettings choices = new() { ExportUncheckedOutputsV2 = ["m1/full-size rgbatexture"], ExportUncheckedOutputs = ["m1/rtexture16.zbd", "m1/full-size rgbtexture", "m9/zrdr.zbd"] };
                 var software = Pack("m1/texture2.zbd") with { Estimate = new(3 * MiB, 10, 4, 5 * MiB) };
                 var direct3D = Pack("m1/rtexture2.zbd") with { Estimate = new(2 * MiB, 10, 6, 5 * MiB) };
-                SourceOutputPlan[] mixed = [Pack("m1/rtexture16.zbd"), direct3D, software, Rgba("m1", 8, true, "rgbtexture"), Rgba("m1", 64, false), Rgba("m1", 128, true), Rgba("m2", 64, true), imagePack,
+                SourceOutputPlan[] mixed = [Pack("m1/rtexture16.zbd"), direct3D, software, Rgba("m1", 8, true, ExportTarget.V1), Rgba("m1", 64, false), Rgba("m1", 128, true), Rgba("m2", 64, true), ImagePack(ExportTarget.V1), ImagePack(ExportTarget.V2),
                     new("m1/gamez.zbd", "world", []), new("soundsh.zbd", "sounds", []), new("soundsm.zbd", "sounds", []), new("soundsl.zbd", "sounds", [])];
                 var moved = new SourceExportSelection(mixed, ExportTarget.V2, choices, () => true);
                 var sixteen = new SourceExportSelection(mixed, ExportTarget.V1, choices, () => true);
@@ -207,13 +207,18 @@ internal static class SourceProjectMcpChecks
                 Assert.Equal((false, true, true), (File(moved, "m1/rgbatexture128.zbd").Selected, File(moved, "m1/rgbatexture64.zbd").Selected, File(moved, "m2/rgbatexture64.zbd").Selected));
                 Assert.Equal("m1/full-size rgbatexture", File(moved, "m1/rgbatexture128.zbd").ChoiceKey);
                 // The two target plans differ by the spelling and budgets of their true-color mission tiers.
-                Assert.Equal(["rgbaimage.zbd", "soundsh.zbd", "m1/gamez.zbd", "m1/rgbtexture8.zbd", "m1/rtexture2.zbd", "m1/rtexture16.zbd"], sixteen.Files.Select(f => f.Path));
+                Assert.Equal(["image.rgb.zbd", "soundsh.zbd", "m1/gamez.zbd", "m1/rtexture2.zbd", "m1/rtexture8.rgb.zbd", "m1/rtexture16.zbd"], sixteen.Files.Select(f => f.Path));
                 Assert.Equal(["rgbaimage.zbd", "soundsh.zbd", "m1/gamez.zbd", "m1/rgbatexture64.zbd", "m1/rgbatexture128.zbd", "m1/rtexture2.zbd", "m1/rtexture16.zbd", "m2/rgbatexture64.zbd"], moved.Files.Select(f => f.Path));
                 Assert.Equal(["direct3d", "32-bit"], moved.PackSets.Select(p => p.Pack));
                 Assert.Equal(["direct3d", "32-bit"], sixteen.PackSets.Select(p => p.Pack));
                 Assert.Equal(["m1/rtexture2.zbd", "m1/rtexture16.zbd"], moved.Direct3DPacks.Files.Select(f => f.Path));
                 Assert.Equal(["m1/rtexture2.zbd", "m1/rtexture16.zbd"], sixteen.SixteenBitPacks.Files.Select(f => f.Path));
-                Assert.False(File(sixteen, "m1/rgbtexture8.zbd").Selected);
+                Assert.False(File(sixteen, "m1/rtexture8.rgb.zbd").Selected);
+                var remembered = new SourceExportSelection([.. mixed, Rgba("m2", 8, false, ExportTarget.V1)], ExportTarget.V1,
+                    new StudioSettings { ExportUncheckedOutputs = ["rgbaimage.zbd", "m2/rgbtexture8.zbd"] }, () => true);
+                Assert.False(File(remembered, "image.rgb.zbd").Selected);
+                Assert.False(File(remembered, "m2/rtexture8.rgb.zbd").Selected);
+                Assert.Equal("8", remembered.Kinds.Single(k => k.Kind == "rtexture8.rgb.zbd").Label);
                 Assert.Equal(4, moved.ThirtyTwoBitPacks.Files.Count);
                 // The choices are the target's: v1's cleared rtexture16 stays checked in v2.
                 Assert.Equal((false, true), (File(sixteen, "m1/rtexture16.zbd").Selected, File(moved, "m1/rtexture16.zbd").Selected));
@@ -232,7 +237,7 @@ internal static class SourceProjectMcpChecks
                 Assert.Equal(["m1/full-size rgbatexture", "m1/rgbatexture64.zbd", "m2/full-size rgbatexture", "rgbaimage.zbd"], choices.ExportUncheckedOutputsV2);
                 Assert.True(choices.ExportRgbaClearedV2);
                 StudioSettings cleared = new() { ExportRgbaClearedV2 = true };
-                var added = new SourceExportSelection([Pack("m1/rtexture16.zbd"), Rgba("m1", 64, true), Rgba("m3", 64, true), imagePack], ExportTarget.V2, cleared, () => true);
+                var added = new SourceExportSelection([Pack("m1/rtexture16.zbd"), Rgba("m1", 64, true), Rgba("m3", 64, true), ImagePack(ExportTarget.V2)], ExportTarget.V2, cleared, () => true);
                 Assert.Equal((0, 1), (added.ThirtyTwoBitPacks.Selected, added.Direct3DPacks.Selected));
             }
             await Job("source_export_selection", new() { ["action"] = "clear", ["outputs"] = new[] { "m1/zrdr.zbd" }, ["limit"] = 0 }, "failed");

@@ -69,7 +69,7 @@ internal sealed class SourceExportGrid : Grid
     private static string ColumnTip(SourceExportKind kind, Core.Sources.ExportTarget target)
     {
         if (SourceExportSelection.IsTrueColorSection(kind.Section))
-            return kind.Automatic ? $"Each mission's full-size 32-bit pack: {kind.Section}<N>.zbd, N the smallest tier (MB) that holds every texture at its authored size"
+            return kind.Automatic ? $"Each mission's full-size 32-bit pack: {Core.Sources.BuildProfiles.RgbaTexturePattern(target)}, N the smallest tier (MB) that holds every texture at its authored size"
                 : $"{kind.Kind}: the 32-bit pack {SourceExportSelection.Game(target)} opens with {Core.Sources.BuildProfiles.RgbaTextureMegabytes(kind.Kind)} MB of texture memory, textures reduced to fit";
         bool v2 = target == Core.Sources.ExportTarget.V2;
         return kind.Automatic ? "The automatic 16-bit Direct3D pack: rtexture<N>.zbd, N the MB its textures need"
@@ -140,7 +140,7 @@ internal sealed class SourceExportGrid : Grid
             {
                 SourceExportSelection.HardwareSection => "16-bit Direct3D texture pack (rtexture)",
                 SourceExportSelection.RgbaSection => "32-bit texture pack (rgbatexture)",
-                SourceExportSelection.RgbSection => "32-bit texture pack (rgbtexture)",
+                SourceExportSelection.RgbSection => "32-bit texture pack (rtexture<N>.rgb.zbd)",
                 _ => "map file",
             };
             var box = Box(section, section.Detail.Length > 0 ? $"{section.Label} ({section.Detail}): every {packs}" : $"{section.Label}: gamez, anim and zrdr of every mission",
@@ -170,7 +170,7 @@ internal sealed class SourceExportGrid : Grid
         {
             if (columns[c] is not { } kind) continue;
             bool fullSize = SourceExportSelection.IsTrueColorSection(kind.Section);
-            string name = !kind.Automatic ? kind.Kind : fullSize ? $"The full-size {kind.Section} pack" : "The automatic rtexture pack";
+            string name = !kind.Automatic ? kind.Kind : fullSize ? "The full-size 32-bit pack" : "The automatic rtexture pack";
             TextBlock label = new() { Text = kind.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, LineHeight = 14,
                 ToolTip = ColumnTip(kind, model.Target), Background = Brushes.Transparent };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");

@@ -18,9 +18,9 @@ public sealed class RgbaPackTests
     private const long MiB = 1 << 20;
 
     [Theory]
-    [InlineData(ExportTarget.V1, "rgbtexture8.zbd", 8u)]
-    [InlineData(ExportTarget.V2, "rgbatexture64.zbd", 64u)]
-    public async Task FullSizePacksHoldTheMastersDecodedPixelsExactly(ExportTarget target, string file, uint budget)
+    [InlineData(ExportTarget.V1, "rtexture8.rgb.zbd", "image.rgb.zbd", 8u)]
+    [InlineData(ExportTarget.V2, "rgbatexture64.zbd", "rgbaimage.zbd", 64u)]
+    public async Task FullSizePacksHoldTheMastersDecodedPixelsExactly(ExportTarget target, string file, string imageFile, uint budget)
     {
         // Must-have (data integrity): every PNG encoding a project may hold reaches the pack as zStudio decodes it, at its
         // authored size, with the RGB of transparent pixels; in the 16-bit packs' names, order and edge modes.
@@ -54,11 +54,11 @@ public sealed class RgbaPackTests
         Assert.Equal([$"m1/{file}", $"m2/{file}"], tiers.Select(p => p.Path));
         Assert.All(tiers, p => Assert.True(p.FullSize));
         string destination = Path.Combine(fixture.Root, "game");
-        var report = await SourceBuilder.ExportAsync(fixture.Project, destination, [$"m1/{file}", "m1/rtexture16.zbd", "image.zbd", "rgbaimage.zbd"], token: Token, target: target);
+        var report = await SourceBuilder.ExportAsync(fixture.Project, destination, [$"m1/{file}", "m1/rtexture16.zbd", "image.zbd", imageFile], token: Token, target: target);
         Assert.Equal(0, report.Failed);
         Assert.All(report.Outputs, o => Assert.Empty(o.Reduced));
 
-        foreach (var (pack, sixteen, kind) in new[] { ($"m1/{file}", "m1/rtexture16.zbd", 1u), ("rgbaimage.zbd", "image.zbd", 2u) })
+        foreach (var (pack, sixteen, kind) in new[] { ($"m1/{file}", "m1/rtexture16.zbd", 1u), (imageFile, "image.zbd", 2u) })
         {
             var doc = Open(destination, pack);
             Assert.Empty(doc.Diagnostics);

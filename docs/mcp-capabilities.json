@@ -152,7 +152,7 @@
         "zstudio_source_dithering",
         "zstudio_source_export"
       ],
-      "note": "The window and source_export_selection share a target-specific mission grid, per-file selections, destination and pack groups. Direct3D 16-bit (direct3d) selects rtexture packs and image.zbd. Direct3D 32-bit (32-bit) selects rgbtexture for v1 or rgbatexture for v2 plus rgbaimage.zbd. Each target remembers its full-size tier by role and whether new 32-bit files start clear."
+      "note": "The window and source_export_selection share a target-specific mission grid, per-file selections, destination and pack groups. Direct3D 16-bit (direct3d) selects rtexture packs and image.zbd. Direct3D 32-bit (32-bit) selects rtexture<N>.rgb.zbd and image.rgb.zbd for v1, or rgbatexture<N>.zbd and rgbaimage.zbd for v2. Each target remembers its full-size tier by role and whether new 32-bit files start clear."
     },
     {
       "gui": "SourceExportSelectionDialog:Target",

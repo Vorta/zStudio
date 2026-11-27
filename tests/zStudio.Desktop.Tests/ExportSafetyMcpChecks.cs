@@ -163,6 +163,10 @@ internal static class ExportSafetyMcpChecks
         var status = await job("source_status", new() { ["query"] = "rgba" }, "completed");
         Assert.Equal(["m1/rgbatexture64.zbd:rgbatextures", "m2/rgbatexture64.zbd:rgbatextures", "rgbaimage.zbd:rgbaimages"],
             status["outputs"]!["items"]!.AsArray().Select(o => $"{o!["path"]}:{o["family"]}").Order(StringComparer.Ordinal));
+        var v1Names = await job("source_status", new() { ["query"] = ".rgb.zbd" }, "completed");
+        Assert.Equal(["image.rgb.zbd", "m1/rtexture8.rgb.zbd", "m2/rtexture8.rgb.zbd"],
+            v1Names["outputs"]!["items"]!.AsArray().Select(o => o!["path"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        Assert.All(v1Names["outputs"]!["items"]!.AsArray(), o => Assert.Equal("v1", Assert.Single(o!["targets"]!.AsArray())!.GetValue<string>()));
         var selection = await job("source_export_selection", new() { ["query"] = "rgba", ["target"] = "v2" }, "completed");
         var kind = selection["kinds"]!.AsArray().Single(k => k!["kind"]!.GetValue<string>() == "full-size rgbatexture")!;
         Assert.Equal(["rgbatexture", "full", "2"], new[] { "section", "label", "total" }.Select(k => kind[k]!.ToString()));
@@ -200,10 +204,10 @@ internal static class ExportSafetyMcpChecks
         var items = new JsonArray([.. all["outputs"]!["items"]!.AsArray().Concat(v1["outputs"]!["items"]!.AsArray()).DistinctBy(r => r!["path"]!.GetValue<string>()).Select(r => r!.DeepClone())]);
         var row = items.Single(r => r!["path"]!.GetValue<string>() == "m1/rgbatexture64.zbd")!;
         Assert.Equal(("32-bit", "32-bit", true, 64), (row["pack"]!.GetValue<string>(), row["format"]!.GetValue<string>(), row["fullSize"]!.GetValue<bool>(), row["budgetMegabytes"]!.GetValue<int>()));
-        Assert.Equal(["direct3d", "32-bit"], new[] { "image.zbd", "m1/rgbtexture8.zbd" }.Select(p => items.Single(r => r!["path"]!.GetValue<string>() == p)!["pack"]!.GetValue<string>()));
+        Assert.Equal(["direct3d", "32-bit"], new[] { "image.zbd", "m1/rtexture8.rgb.zbd" }.Select(p => items.Single(r => r!["path"]!.GetValue<string>() == p)!["pack"]!.GetValue<string>()));
         // The estimates are the sizes the export writes, for every pack: m1's 16-bit and 32-bit Direct3D packs and the image packs.
         string[] estimated = [.. items.Where(r => r!["estimatedBytes"] != null && r["path"]!.GetValue<string>() is var p && (p.StartsWith("m1/", StringComparison.Ordinal) || !p.Contains('/'))).Select(r => r!["path"]!.GetValue<string>())];
-        Assert.Contains("m1/rtexture2.zbd", estimated); Assert.Contains("m1/rgbtexture8.zbd", estimated); Assert.Contains("image.zbd", estimated);
+        Assert.Contains("m1/rtexture2.zbd", estimated); Assert.Contains("m1/rtexture8.rgb.zbd", estimated); Assert.Contains("image.zbd", estimated);
         string everyPack = Path.Combine(fixture.Root, "export-packs");
         // The 16-bit packs for v1, the 32-bit ones for v2, into one folder.
         string[] thirtyTwoBit = [.. estimated.Where(p => Path.GetFileName(p).StartsWith("rgba", StringComparison.Ordinal))];
@@ -219,7 +223,9 @@ internal static class ExportSafetyMcpChecks
         await job("source_export_selection", new() { ["action"] = "select", ["packs"] = new[] { "direct3d" } }, "completed");
         // A box or section of the other target is refused, naming the target that has it.
         Assert.Contains("target v2 has it", (await job("source_export_selection", new() { ["action"] = "select", ["sections"] = new[] { "rgbatexture" } }, "failed"))["message"]!.GetValue<string>());
-        Assert.Contains("target v1 builds it", (await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["outputs"] = new[] { "m1/rgbtexture8.zbd" } }, "failed"))["message"]!.GetValue<string>());
+        Assert.Contains("target v1 builds it", (await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["outputs"] = new[] { "m1/rtexture8.rgb.zbd" } }, "failed"))["message"]!.GetValue<string>());
+        Assert.Contains("only target v1", (await job("source_export", new() { ["target"] = "v2", ["outputs"] = new[] { "image.rgb.zbd" } }, "failed"))["message"]!.GetValue<string>());
+        Assert.Contains("only target v2", (await job("source_export", new() { ["target"] = "v1", ["outputs"] = new[] { "rgbaimage.zbd" } }, "failed"))["message"]!.GetValue<string>());
         var cleared = await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["packs"] = new[] { "32-bit" } }, "completed");
         Assert.Equal((0, "clear"), (Selected(cleared, "packs", "pack", "32-bit"), cleared["newThirtyTwoBit"]!.GetValue<string>()));
         Assert.True(main.ViewModel.Settings.ExportRgbaClearedV2);

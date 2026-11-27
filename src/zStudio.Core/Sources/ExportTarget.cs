@@ -44,13 +44,15 @@ public static class ExportTargets
     /// <summary>The target a <see cref="Name"/> names, or null for another text.</summary>
     public static ExportTarget? Parse(string? name) => name switch { "v1" => ExportTarget.V1, "v2" => ExportTarget.V2, "mw3" => ExportTarget.Mw3, _ => null };
 
-    /// <summary>Match the project game and, for 32-bit mission textures, its target-specific budget tiers.</summary>
+    /// <summary>Match the project game and, for 32-bit textures and images, the filenames its engine opens.</summary>
     public static bool Builds(this ExportTarget target, SourceOutputPlan output)
     {
         if (output.Game == GameVariant.MechWarrior3 || target == ExportTarget.Mw3)
             return output.Game == GameVariant.MechWarrior3 && target == ExportTarget.Mw3;
         if (output.Pack is { Kind: TexturePackKind.Rgba } pack)
             return BuildProfiles.RgbaTextureMegabytes(pack.FileName, target) != null;
+        if (output.Pack is { Kind: TexturePackKind.RgbaInterface } images)
+            return images.FileName.Equals(BuildProfiles.RgbaImages(target).FileName, StringComparison.OrdinalIgnoreCase);
         return output.Pack?.Kind != TexturePackKind.Software && (output.Family != "sounds" || output.Path.Equals("soundsh.zbd", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -58,5 +60,5 @@ public static class ExportTargets
     public static string[] Targets(SourceOutputPlan output) => output.Game == GameVariant.MechWarrior3 ? ["mw3"] : [.. All.Where(t => t.Builds(output)).Select(t => t.Name())];
 
     internal static string NotBuilt(this ExportTarget target, SourceOutputPlan output) =>
-        Targets(output) is [var owner] ? $"{output.Path} is a mission pack that only target {owner} builds." : $"{output.Path} is unavailable for target {target.Name()}.";
+        Targets(output) is [var owner] ? $"{output.Path} is a pack that only target {owner} builds." : $"{output.Path} is unavailable for target {target.Name()}.";
 }

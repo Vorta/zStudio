@@ -9,7 +9,7 @@ public enum RgbaPackKind : uint
 {
     /// <summary>A mission's textures, tiered by texture memory.</summary>
     MissionTextures = 1,
-    /// <summary><c>rgbaimage.zbd</c>: the interface images, at their authored size.</summary>
+    /// <summary>The interface images for the selected target, at their authored size.</summary>
     InterfaceImages = 2,
 }
 
