@@ -1,16 +1,16 @@
 # Version 200 worlds and animations
 
-zStudio writes each mission's world (`gamez.zbd`) and animations (`anim.zbd`) for one of two targets. For Recoil and reRECOIL v1 it writes world version 15 and animation format 28, the formats of the shipped game. For reRECOIL v2 it can write world version 200 and animation format 200 instead: the same formats with the fields that capped content widened in their places, so that a map can hold more materials, more nodes in a grid cell, more craters, more animations and longer animation lists. This page specifies the two version-200 formats and how they relate to version 15 and format 28, and when an AI network is written as version 200.
+zStudio writes each mission's world (`gamez.zbd`) and animations (`anim.zbd`) for one of two targets. For reRECOIL v1 it writes world version 15 and animation format 28, the formats of the shipped game. For reRECOIL v2 it can write world version 200 and animation format 200 instead: the same formats with the fields that capped content widened in their places, so that a map can hold more materials, more nodes in a grid cell, more craters, more animations and longer animation lists. This page specifies the two version-200 formats and how they relate to version 15 and format 28, and when an AI network is written as version 200.
 
 Recoil and reRECOIL v1 cannot load version 200 or format 200. reRECOIL v2 reads both versions. The number 200 keeps clear of every version Zipper's games used (worlds 13, 15 and 27, animations 26, 27, 28 and 39).
 
 ## Choosing the target
 
-An export is for one game, its target: the **Export for** switch of the Export ZBD files window (**Recoil and reRECOIL v1**, **reRECOIL v2**), and MCP `zstudio_source_export`'s required `target`. The target chooses the formats of the worlds and animations, and also the packs and sound banks:
+An export is for one game, its target: the **Export for** switch of the Export ZBD files window (**reRECOIL v1**, **reRECOIL v2**), and MCP `zstudio_source_export`'s required `target`. The target chooses the formats of the worlds and animations, and also the packs and sound banks:
 
 | Target | Game | World, animations | Texture and image packs | Sound banks |
 | --- | --- | --- | --- | --- |
-| `v1` | Recoil 1.x and reRECOIL v1 | version 15, format 28 | the 16-bit packs: Direct3D (`rtexture<N>.zbd`, `image.zbd`) and software (`texture<N>.zbd`, `texturemax.zbd`) | `soundsh.zbd`, `soundsm.zbd`, `soundsl.zbd` |
+| `v1` | reRECOIL v1 | version 15, format 28 | Direct3D 16-bit (`rtexture<N>.zbd`, `image.zbd`) and [Direct3D 32-bit](rgba-packs.md) (`rgbtexture<N>.zbd`, `rgbaimage.zbd`) | `soundsh.zbd` |
 | `v2` | reRECOIL v2 | version 200, format 200 | the [32-bit packs](rgba-packs.md) (`rgbatexture<N>.zbd`, `rgbaimage.zbd`) and the 16-bit Direct3D packs, which reRECOIL v2 draws until its new renderer; no software packs, whose paletted images it cannot use | `soundsh.zbd`, the only bank it reads |
 
 The file names stay `gamez.zbd` and `anim.zbd`, and the resource archives (`zrdr.zbd`) and `interp.zbd` are the same for both targets, except that only target `v2` writes an AI network past Recoil's limits ([AI networks](#ai-networks-version-200)). `zstudio_source_status` lists the targets of each output. Without `outputs` an export builds every file of its target; a listed file of the other target is refused, naming the target that builds it. zStudio's code callers default to `v1`. The window shows only the files of the game it exports for, keeps each game's choices and destination apart, opens on the game it showed last (v1 for a new profile), and **Check source project** checks that game.

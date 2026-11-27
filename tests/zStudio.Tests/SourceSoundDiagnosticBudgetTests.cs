@@ -20,24 +20,17 @@ public sealed class SourceSoundDiagnosticBudgetTests
             $"{SourceBuilder.SoundsFolder}/{new string('&', 55)}{i:D4}.wav").ToArray();
         var pending = inputs.ToDictionary(p => p, _ => wave, StringComparer.OrdinalIgnoreCase);
         var snapshot = new SourceBuilder.Snapshot(project.Root, pending);
-        foreach (string bank in SourceBuilder.Banks)
-        {
-            var built = SourceBuilder.Build(project.Root, new(bank, "sounds", inputs), snapshot, Token);
-            Assert.Equal(inputs.Length, built.Items);
-            var members = ArchiveSources.Read(built.Bytes);
-            Assert.Equal(inputs.Select(Path.GetFileName), members.Select(m => m.Name));
-            Assert.All(members, m => Assert.True(m.Payload.Span.SequenceEqual(wave)));
-            if (bank == "soundsh.zbd")
-            {
-                Assert.Equal(BoundedDiagnostics.OmissionNotice, built.Warnings[0]);
-                Assert.Contains(BoundedDiagnostics.OmissionNotice, built.Warnings.Take(4));
-                Assert.InRange(built.Warnings.Count, 2, BoundedDiagnostics.MaximumMessages);
-                Assert.True(built.Warnings.Sum(w => w.Length) <= BoundedDiagnostics.MaximumRetainedCharacters);
-                Assert.All(built.Warnings, w => Assert.True(w.Length <= BoundedDiagnostics.MaximumMessageCharacters));
-                Assert.Contains(Path.GetFileName(inputs[0]), built.Warnings[1]);
-            }
-            else Assert.Empty(built.Warnings);
-        }
+        var built = SourceBuilder.Build(project.Root, new("soundsh.zbd", "sounds", inputs), snapshot, Token);
+        Assert.Equal(inputs.Length, built.Items);
+        var members = ArchiveSources.Read(built.Bytes);
+        Assert.Equal(inputs.Select(Path.GetFileName), members.Select(m => m.Name));
+        Assert.All(members, m => Assert.True(m.Payload.Span.SequenceEqual(wave)));
+        Assert.Equal(BoundedDiagnostics.OmissionNotice, built.Warnings[0]);
+        Assert.Contains(BoundedDiagnostics.OmissionNotice, built.Warnings.Take(4));
+        Assert.InRange(built.Warnings.Count, 2, BoundedDiagnostics.MaximumMessages);
+        Assert.True(built.Warnings.Sum(w => w.Length) <= BoundedDiagnostics.MaximumRetainedCharacters);
+        Assert.All(built.Warnings, w => Assert.True(w.Length <= BoundedDiagnostics.MaximumMessageCharacters));
+        Assert.Contains(Path.GetFileName(inputs[0]), built.Warnings[1]);
         Assert.All(pending.Values, bytes => Assert.Equal(wave, bytes));
     }
 
@@ -51,17 +44,13 @@ public sealed class SourceSoundDiagnosticBudgetTests
         project.Write(SourceBuilder.SoundDefinitions, Encoding.UTF8.GetBytes(
             "( declared.wav HIGH ( 11025 8 1 ) MED ( 11025 8 1 ) LOW ( 11025 8 1 ) )"));
         string destination = Path.Combine(project.Parent, "export");
-        var report = await SourceBuilder.ExportAsync(project.Root, destination, SourceBuilder.Banks, token: Token);
-        Assert.Equal(3, report.Built); Assert.Equal(0, report.Failed);
+        var report = await SourceBuilder.ExportAsync(project.Root, destination, ["soundsh.zbd"], token: Token);
+        Assert.Equal(1, report.Built); Assert.Equal(0, report.Failed);
         var high = report.Outputs.Single(o => o.Path == "soundsh.zbd");
-        Assert.Equal(new[] { first, second }.Select(name => $"{name} has no format in sounds.zrd; every bank uses the source format."), high.Warnings);
-        Assert.All(report.Outputs.Where(o => o.Path != "soundsh.zbd"), o => Assert.Empty(o.Warnings));
-        foreach (string bank in SourceBuilder.Banks)
-        {
-            var members = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(destination, bank)));
-            Assert.Equal(new[] { first, second, "declared.wav" }.Order(StringComparer.OrdinalIgnoreCase), members.Select(m => m.Name));
-            Assert.All(members, m => Assert.True(m.Payload.Span.SequenceEqual(wave)));
-        }
+        Assert.Equal(new[] { first, second }.Select(name => $"{name} has no HIGH format in sounds.zrd; soundsh.zbd uses the source format."), high.Warnings);
+        var members = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(destination, "soundsh.zbd")));
+        Assert.Equal(new[] { first, second, "declared.wav" }.Order(StringComparer.OrdinalIgnoreCase), members.Select(m => m.Name));
+        Assert.All(members, m => Assert.True(m.Payload.Span.SequenceEqual(wave)));
         Assert.Equal(wave, File.ReadAllBytes(SourceProject.Resolve(project.Root, $"{SourceBuilder.SoundsFolder}/{first}")));
     }
 

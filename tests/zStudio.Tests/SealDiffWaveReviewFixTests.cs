@@ -299,12 +299,12 @@ public sealed class SealDiffWaveReviewFixTests
         string? corpus = Environment.GetEnvironmentVariable("ZSTUDIO_CORPUS");
         if (string.IsNullOrEmpty(corpus) || !File.Exists(Path.Combine(corpus, "soundsh.zbd")) || !File.Exists(Path.Combine(corpus, "zrdr.zbd"))) return;
         var definitions = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(corpus, "zrdr.zbd"))).Single(m => m.Name.Equals("sounds.zrd", StringComparison.OrdinalIgnoreCase));
-        var declared = SourceBuilder.DeclaredFormats(definitions.Payload.ToArray(), Token);
+        var declared = new[] { "MED", "LOW" }.Select(q => SourceBuilder.DeclaredFormats(definitions.Payload.ToArray(), Token, q)).ToArray();
         int converted = 0, sounds = 0;
         // Each best-quality sound (the project's source) at the medium and low formats its export converts it to.
         foreach (var member in ArchiveSources.Read(File.ReadAllBytes(Path.Combine(corpus, "soundsh.zbd"))))
         {
-            if (!declared.TryGetValue(member.Name, out var formats)) continue;
+            var formats = declared.Where(d => d.ContainsKey(member.Name)).Select(d => d[member.Name]);
             var source = WaveConverter.Format(member.Payload); sounds++;
             foreach (var format in formats)
             {

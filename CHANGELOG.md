@@ -2,6 +2,10 @@
 
 Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active development. Release tags and downloadable archives use the same version.
 
+## 0.13.4 — Unreleased
+
+- The reRECOIL v1 export offers Direct3D 16-bit and Direct3D 32-bit packs. The true-color mission tiers start at 8 MiB, and menus, HUD images and bitmap fonts use the shared RGBA image pack. The target exports the high-quality sound bank.
+
 ## 0.13.3 — 2026-11-27
 
 - Added **Activation radius** to AI vehicles in RECOIL source maps. The button on a vehicle's World tree row, or in the new **Activation** section of its card, draws a ring at the horizontal distance at which the player wakes the vehicle, in its network's colour. The same button on the **AI Vehicles** row shows or hides the rings of every vehicle on the shown difficulty at once.

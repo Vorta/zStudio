@@ -15,10 +15,10 @@ public sealed class ImportRound15Tests
     {
         string row = "( 1 a.wav HIGH ( 22050 16 1 ) MED ( 22050 8 1 ) LOW ( 11025 8 1 ) )";
         byte[] text = Encoding.ASCII.GetBytes(new string('(', 80) + row + new string(')', 80));
-        var formats = SourceBuilder.DeclaredFormats(text, Token);
-        Assert.Equal(new WaveFormat(11025, 8, 1), formats["a.wav"][2]);
+        var formats = SourceBuilder.DeclaredFormats(text, Token, "LOW");
+        Assert.Equal(new WaveFormat(11025, 8, 1), formats["a.wav"]);
         byte[] binary = ZrdWriter.Write(ZrdText.Parse(Encoding.ASCII.GetString(text), Token), Token);
-        Assert.Equal(formats["a.wav"], SourceBuilder.DeclaredFormats(binary, Token)["a.wav"]);
+        Assert.Equal(formats["a.wav"], SourceBuilder.DeclaredFormats(binary, Token, "LOW")["a.wav"]);
     }
 
     [Fact]
@@ -27,15 +27,12 @@ public sealed class ImportRound15Tests
         using SourceFixture fixture = new();
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         string path = Path.Combine(fixture.Project, "data/common/zrdr/sounds.zrd");
-        string text = File.ReadAllText(path);
+        string text = File.ReadAllText(path).Replace("22050 16 1", "11025 8 1", StringComparison.Ordinal);
         File.WriteAllText(path, new string('(', 80) + text + new string(')', 80));
         string output = Path.Combine(fixture.Root, "export");
         await SourceBuilder.ExportAsync(fixture.Project, output, token: Token);
-        foreach (var (bank, expected) in new[] { ("soundsm.zbd", SourceFixture.Medium), ("soundsl.zbd", SourceFixture.Low) })
-        {
-            var wave = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(output, bank))).Single(m => m.Name == "a.wav").Payload;
-            Assert.Equal(expected, WaveConverter.Format(wave));
-        }
+        var wave = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(output, "soundsh.zbd"))).Single(m => m.Name == "a.wav").Payload;
+        Assert.Equal(SourceFixture.Low, WaveConverter.Format(wave));
     }
 
     [Fact]

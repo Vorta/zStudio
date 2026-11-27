@@ -8,40 +8,33 @@ using zStudio.Core.Sources;
 namespace zStudio.Desktop;
 
 /// <summary>
-/// The outputs one export target builds from an exact output plan, as the Export ZBD files window shows them (a mission ×
-/// file grid), and that target's remembered checkbox choices. Rows are the plan's groups (Shared files, then the mission
-/// folders); columns are the kinds of mission file, derived from the plan in sections: map files, Direct3D (rtexture), and
-/// software (texture, target v1) or 32-bit (rgbatexture, target v2) packs. Every header box of the window is a
-/// <see cref="SourceExportSet"/> of files whose tri-state follows them, as are the panel's pack boxes
-/// (design/export-zbd-files-rgba.md, design/export-target-v1-v2.md). Each target remembers its own choices, by path, except a
-/// mission's full-size 32-bit pack, remembered by its role ("m4's full-size pack") so the choice survives a change of its
-/// tier; and while every 32-bit file was clear when target v2's choices were last remembered, every 32-bit file starts clear.
+/// The mission and pack grid for one game's export. Checkbox groups select related files across missions. Each
+/// target remembers absolute choices by project-relative path and a full-size true-color tier by its role in a mission.
 /// </summary>
 internal sealed class SourceExportSelection
 {
     internal const string SharedGroup = "Shared files", AutomaticKind = "automatic rtexture", FullSizeKind = "full-size rgbatexture";
-    internal const string MapSection = "map", HardwareSection = "rtexture", SoftwareSection = "texture", RgbaSection = "rgbatexture", SharedSection = "shared";
-    /// <summary>The pack formats: the 16-bit packs (Direct3D and software; what dithering reaches) and the 32-bit ones only reRECOIL v2 reads.</summary>
+    internal const string MapSection = "map", HardwareSection = "rtexture", RgbSection = "rgbtexture", RgbaSection = "rgbatexture", SharedSection = "shared";
+    /// <summary>Pack precision used for dithering and the export panel.</summary>
     internal const string SixteenBit = "16-bit", ThirtyTwoBit = "32-bit";
     /// <summary>
-    /// The panel's pack boxes, as MCP names them: the Direct3D packs with image.zbd (Recoil, reRECOIL v1 and v2), the software
-    /// packs (only Recoil's software mode) and the 32-bit packs with rgbaimage.zbd (only reRECOIL v2).
+    /// MCP pack selectors group mission textures with their matching interface pack.
     /// </summary>
-    internal const string Direct3DPack = "direct3d", SoftwarePack = "software", ThirtyTwoBitPack = "32-bit";
+    internal const string Direct3DPack = "direct3d", ThirtyTwoBitPack = "32-bit";
     private const long MiB = 1024 * 1024;
     internal static readonly StringComparer Natural = CultureInfo.InvariantCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
-    private static readonly string[] SharedOrder = ["zrdr.zbd", "interp.zbd", "image.zbd", "rgbaimage.zbd", "soundsh.zbd", "soundsm.zbd", "soundsl.zbd"];
+    private static readonly string[] SharedOrder = ["zrdr.zbd", "interp.zbd", "image.zbd", "rgbaimage.zbd", "soundsh.zbd"];
     private static readonly string[] MapOrder = ["gamez.zbd", "anim.zbd", "zrdr.zbd"];
     /// <summary>Every output, by group (as <see cref="Groups"/>) and then by path; the order MCP pages them in.</summary>
     internal IReadOnlyList<SourceExportFile> Files { get; }
     /// <summary>Shared files (when the plan has any), then the mission folders in natural order.</summary>
     internal IReadOnlyList<SourceExportSet> Groups { get; }
-    /// <summary>The shared row: zrdr, interp, image, rgbaimage, the sound banks from high to low quality, then any other by name.</summary>
+    /// <summary>The shared row: zrdr, interp, image, rgbaimage, the high-quality sound bank, then any other by name.</summary>
     internal IReadOnlyList<SourceExportFile> SharedFiles { get; }
     internal SourceExportSet? Shared { get; }
     /// <summary>The grid's rows: every group but Shared files.</summary>
     internal IReadOnlyList<SourceExportSet> Missions { get; }
-    /// <summary>The grid's sections that have columns, in order: map files, rtexture, texture, rgbatexture.</summary>
+    /// <summary>The grid's sections that have columns, in order: map files, rtexture and the selected target's true-color section.</summary>
     internal IReadOnlyList<SourceExportSection> Sections { get; }
     /// <summary>The grid's columns, section by section.</summary>
     internal IReadOnlyList<SourceExportKind> Kinds { get; }
@@ -49,13 +42,11 @@ internal sealed class SourceExportSelection
     internal SourceExportSet AllMissions { get; }
     /// <summary>The panel's Direct3D packs box: rtexture packs of every mission (the automatic one too) and image.zbd.</summary>
     internal SourceExportSet Direct3DPacks { get; }
-    /// <summary>The panel's software packs box: texture packs of every mission, the same files as the texture section's box.</summary>
-    internal SourceExportSet SoftwarePacks { get; }
-    /// <summary>The panel's 32-bit packs box: rgbatexture packs of every mission, and rgbaimage.zbd.</summary>
+    /// <summary>The panel's 32-bit packs box: true-color packs of every mission, and rgbaimage.zbd.</summary>
     internal SourceExportSet ThirtyTwoBitPacks { get; }
-    /// <summary>The panel's pack boxes of the target in order, by the names MCP gives them: direct3d and software (v1), or direct3d and 32-bit (v2).</summary>
+    /// <summary>The panel's pack boxes of the target in order, by the names MCP gives them: direct3d and 32-bit for both reRECOIL targets.</summary>
     internal IReadOnlyList<(string Pack, SourceExportSet Set)> PackSets { get; }
-    /// <summary>Every 16-bit pack (the Direct3D and software boxes together): what Texture dithering changes. Not a box of its own.</summary>
+    /// <summary>Files affected by the Texture dithering setting.</summary>
     internal SourceExportSet SixteenBitPacks { get; }
     /// <summary>Whether every 32-bit file was clear when the choices were last remembered (new 32-bit files then start clear).</summary>
     private readonly bool rememberedClear;
@@ -82,7 +73,7 @@ internal sealed class SourceExportSelection
         IsCurrent = current; Target = target;
         plan = [.. plan.Where(output => target.Builds(output))];
         var uncheckedPaths = settings.ExportUnchecked(target).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        rememberedClear = target == ExportTarget.V2 && settings.ExportRgbaClearedV2;
+        rememberedClear = settings.NewRgbaFilesCleared(target);
         // Each mission's full-size 32-bit pack, which its smaller tiers' descriptions name.
         Dictionary<string, string> fullTiers = new(StringComparer.OrdinalIgnoreCase);
         foreach (var output in plan.Where(FullSizeRgba)) fullTiers.TryAdd(GroupOf(output.Path), FileName(output.Path));
@@ -94,12 +85,12 @@ internal sealed class SourceExportSelection
             foreach (var output in group.OrderBy(p => p.Path, Natural))
             {
                 bool shared = group.Key == SharedGroup;
-                string name = FileName(output.Path), section = shared ? SharedSection : SectionOf(output);
+                string name = FileName(output.Path), section = shared ? SharedSection : SectionOf(output, target);
                 // The automatic rtexture pack and the full-size 32-bit tier are named for what their textures need: one column each.
                 bool named = output.Automatic || FullSizeRgba(output);
-                string? kind = shared ? null : output.Automatic ? AutomaticKind : FullSizeRgba(output) ? FullSizeKind : name.ToLowerInvariant();
+                string? kind = shared ? null : output.Automatic ? AutomaticKind : FullSizeRgba(output) ? FullKind(target) : name.ToLowerInvariant();
                 string? format = FormatOf(output), pack = PackOf(output);
-                string key = ChoiceKey(output);
+                string key = ChoiceKey(output, target);
                 bool selected = !(format == ThirtyTwoBit && rememberedClear) && !uncheckedPaths.Contains(key);
                 var file = new SourceExportFile(this, output.Path, group.Key, output.Family, kind, section, Describe(output, group.Key, shared, fullTiers.GetValueOrDefault(group.Key), target), selected)
                 {
@@ -119,7 +110,7 @@ internal sealed class SourceExportSelection
         SharedFiles = Shared == null ? [] : Shared.Files.OrderBy(f => Array.IndexOf(SharedOrder, f.Path.ToLowerInvariant()) is int i and >= 0 ? i : SharedOrder.Length).ThenBy(f => f.Path, Natural).ToArray();
         Missions = groups.Where(g => g != Shared).ToArray();
         List<SourceExportSection> sections = [];
-        foreach (var (id, label, detail) in new[] { (MapSection, "Map files", ""), (HardwareSection, "rtexture", "Direct3D"), (SoftwareSection, "texture", "software"), (RgbaSection, "rgbatexture", "32-bit") })
+        foreach (var (id, label, detail) in new[] { (MapSection, "Map files", ""), (HardwareSection, "rtexture", "Direct3D 16-bit"), (RgbSection, "rgbtexture", "Direct3D 32-bit"), (RgbaSection, "rgbatexture", "32-bit") })
         {
             var columns = kinds.Values.Where(k => k.Section == id).OrderBy(k => k.Order).ThenBy(k => k.Kind, Natural).ToArray();
             if (columns.Length > 0) sections.Add(new SourceExportSection(id, label, detail, columns));
@@ -128,38 +119,37 @@ internal sealed class SourceExportSelection
         foreach (var mission in Missions) foreach (var file in mission.Files) cells[(mission, kinds[file.Kind!])] = file;
         All = new SourceExportSet("All files", files);
         AllMissions = new SourceExportSet("All missions", Missions.SelectMany(m => m.Files).ToArray());
-        Direct3DPacks = new SourceExportSet("Direct3D packs", files.Where(f => f.Pack == Direct3DPack).ToArray());
-        SoftwarePacks = new SourceExportSet("Software packs", files.Where(f => f.Pack == SoftwarePack).ToArray());
-        ThirtyTwoBitPacks = new SourceExportSet("32-bit packs", files.Where(f => f.Pack == ThirtyTwoBitPack).ToArray());
+        Direct3DPacks = new SourceExportSet("Direct3D 16-bit", files.Where(f => f.Pack == Direct3DPack).ToArray());
+        ThirtyTwoBitPacks = new SourceExportSet("Direct3D 32-bit", files.Where(f => f.Pack == ThirtyTwoBitPack).ToArray());
         // The target's boxes only: no box of the other target shows in the window or in MCP.
-        PackSets = target == ExportTarget.Mw3 ? [(Direct3DPack, Direct3DPacks)] : target == ExportTarget.V2 ? [(Direct3DPack, Direct3DPacks), (ThirtyTwoBitPack, ThirtyTwoBitPacks)] : [(Direct3DPack, Direct3DPacks), (SoftwarePack, SoftwarePacks)];
+        PackSets = target == ExportTarget.Mw3 ? [(Direct3DPack, Direct3DPacks)] : [(Direct3DPack, Direct3DPacks), (ThirtyTwoBitPack, ThirtyTwoBitPacks)];
         SixteenBitPacks = new SourceExportSet("16-bit packs", files.Where(f => f.Format == SixteenBit).ToArray());
         foreach (var set in Sets()) set.Owner = this;
     }
 
     /// <summary>The file of a mission in a column, or null where the project builds none.</summary>
     internal SourceExportFile? Cell(SourceExportSet mission, SourceExportKind kind) => cells.GetValueOrDefault((mission, kind));
-    private IEnumerable<SourceExportSet> Sets() => [All, AllMissions, Direct3DPacks, SoftwarePacks, ThirtyTwoBitPacks, SixteenBitPacks, .. Groups, .. Sections, .. Kinds];
+    private IEnumerable<SourceExportSet> Sets() => [All, AllMissions, Direct3DPacks, ThirtyTwoBitPacks, SixteenBitPacks, .. Groups, .. Sections, .. Kinds];
     /// <summary>What a set's files will take on disk: the sum of their estimates, null when it is empty or any file has none (never a partial sum).</summary>
     internal static long? EstimatedBytes(SourceExportSet set) =>
         set.Files.Count > 0 && set.Files.All(f => f.EstimatedBytes != null) ? set.Files.Sum(f => f.EstimatedBytes!.Value) : null;
     /// <summary>A pack's format, from the plan's pack kind (never the file name); null for a file that is not a pack.</summary>
     private static string? FormatOf(SourceOutputPlan output) => output.Pack?.Kind switch
     {
-        TexturePackKind.Hardware or TexturePackKind.Software or TexturePackKind.Interface => SixteenBit,
+        TexturePackKind.Hardware or TexturePackKind.Interface => SixteenBit,
         TexturePackKind.Rgba or TexturePackKind.RgbaInterface => ThirtyTwoBit,
         _ => null,
     };
-    /// <summary>A pack's panel box, from the plan's pack kind: Direct3D (with image.zbd), software or 32-bit; null for a file that is not a pack.</summary>
+    /// <summary>A pack's panel box, from the plan's pack kind: Direct3D 16-bit or 32-bit; null for a file that is not a pack.</summary>
     private static string? PackOf(SourceOutputPlan output) => output.Pack?.Kind switch
     {
         TexturePackKind.Hardware or TexturePackKind.Interface => Direct3DPack,
-        TexturePackKind.Software => SoftwarePack,
         TexturePackKind.Rgba or TexturePackKind.RgbaInterface => ThirtyTwoBitPack,
         _ => null,
     };
     /// <summary>The key a choice is remembered by: the normalized path, or for a mission's full-size 32-bit pack its role (<c>m4/full-size rgbatexture</c>).</summary>
-    private static string ChoiceKey(SourceOutputPlan output) => Normalize(FullSizeRgba(output) ? $"{GroupOf(output.Path)}/{FullSizeKind}" : output.Path);
+    private static string FullKind(ExportTarget target) => target == ExportTarget.V1 ? "full-size rgbtexture" : FullSizeKind;
+    private static string ChoiceKey(SourceOutputPlan output, ExportTarget target) => Normalize(FullSizeRgba(output) ? $"{GroupOf(output.Path)}/{FullKind(target)}" : output.Path);
     /// <summary>
     /// A size as the window gives it, in the window's culture: whole MB, one decimal below 1 MB (at least 0.1 MB), GB with one
     /// decimal from 1,000 MB as rounded.
@@ -175,16 +165,21 @@ internal sealed class SourceExportSelection
     private static bool Mission(string name) => name.Length > 1 && (name[0] is 'm' or 'M') && name.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
     private static string GroupOf(string path) { int slash = path.IndexOf('/'); return slash < 0 ? SharedGroup : path[..slash]; }
     private static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
-    private static string SectionOf(SourceOutputPlan output) => output.Family == "rgbatextures" ? RgbaSection : output.Family is not ("textures" or "mw3-textures") ? MapSection
-        : output.Pack?.Kind switch { TexturePackKind.Hardware => HardwareSection, TexturePackKind.Software => SoftwareSection, _ => MapSection };
+    internal static bool IsTrueColorSection(string section) => section is RgbSection or RgbaSection;
+    private static string SectionOf(SourceOutputPlan output, ExportTarget target) => output.Pack?.Kind switch
+    {
+        TexturePackKind.Rgba => target == ExportTarget.V1 ? RgbSection : RgbaSection,
+        TexturePackKind.Hardware => HardwareSection,
+        _ => MapSection,
+    };
     /// <summary>A mission's full-size 32-bit tier, whose N the textures' authored sizes set.</summary>
-    private static bool FullSizeRgba(SourceOutputPlan output) => output.Family == "rgbatextures" && output.FullSize;
+    private static bool FullSizeRgba(SourceOutputPlan output) => output.Pack?.Kind == TexturePackKind.Rgba && output.FullSize;
     private static string Label(string name, string section, bool named)
     {
-        if (named) return section == RgbaSection ? "full" : "auto";
+        if (named) return IsTrueColorSection(section) ? "full" : "auto";
         string stem = name.EndsWith(".zbd", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
         if (section == MapSection) return stem;
-        string prefix = section switch { HardwareSection => "rtexture", RgbaSection => "rgbatexture", _ => "texture" };
+        string prefix = section;
         return stem.Length > prefix.Length && stem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? stem[prefix.Length..] : stem;
     }
     /// <summary>
@@ -195,8 +190,8 @@ internal sealed class SourceExportSelection
         ? Array.IndexOf(MapOrder, name.ToLowerInvariant()) is int i and >= 0 ? i : MapOrder.Length
         : output.Automatic || FullSizeRgba(output) ? double.MaxValue : output.Pack?.BudgetBytes is long budget ? budget : double.MaxValue / 2;
 
-    /// <summary>The game a target exports for, as the window names it: "Recoil and reRECOIL v1" or "reRECOIL v2".</summary>
-    internal static string Game(ExportTarget target) => target == ExportTarget.Mw3 ? "MechWarrior 3 1.2" : target == ExportTarget.V2 ? "reRECOIL v2" : "Recoil and reRECOIL v1";
+    /// <summary>The game a target exports for, as the window names it: "reRECOIL v1" or "reRECOIL v2".</summary>
+    internal static string Game(ExportTarget target) => target == ExportTarget.Mw3 ? "MechWarrior 3 1.2" : target == ExportTarget.V2 ? "reRECOIL v2" : "reRECOIL v1";
 
     /// <summary>
     /// A file's description (tooltip and help text) in the window of <paramref name="target"/>: map files name their format
@@ -210,19 +205,13 @@ internal sealed class SourceExportSelection
         bool v2 = target == ExportTarget.V2;
         return output.Family switch
         {
-            "world" => $"{group}'s world, built by gamegen/{group}.gs from its glTF models: " + (v2 ? "version 200, which only reRECOIL v2 reads" : "version 15, which Recoil and reRECOIL v1 read"),
-            "animations" => $"{group}'s animations, compiled from data/{group}/zrdr/anim.zad against this world: " + (v2 ? "format 200, which only reRECOIL v2 reads" : "format 28, which Recoil and reRECOIL v1 read"),
+            "world" => $"{group}'s world, built by gamegen/{group}.gs from its glTF models: " + (v2 ? "version 200, which only reRECOIL v2 reads" : "version 15, which reRECOIL v1 reads"),
+            "animations" => $"{group}'s animations, compiled from data/{group}/zrdr/anim.zad against this world: " + (v2 ? "format 200, which only reRECOIL v2 reads" : "format 28, which reRECOIL v1 reads"),
             "archive" => shared ? "Common resources: the .zrd files of every zrdr folder under data/common and the TrueType fonts (.ttf) under data/common/fonts" : $"{group}'s resources: the .zrd files under data/{group}/zrdr",
             "scripts" => "Prepared scripts: gamegen/*.gs and gamegen/support/*.gw",
-            "sounds" => FileName(output.Path).ToLowerInvariant() switch
-            {
-                "soundsh.zbd" => v2 ? "High-quality sound bank from data/common/sounds: the only sound bank reRECOIL v2 reads" : "High-quality sound bank from data/common/sounds, for the Sound quality option",
-                "soundsm.zbd" => "Medium-quality sound bank from data/common/sounds, for the Sound quality option",
-                "soundsl.zbd" => "Low-quality sound bank from data/common/sounds, for the Sound quality option",
-                _ => "Sound bank from data/common/sounds",
-            },
+            "sounds" => "High-quality sound bank from data/common/sounds",
             "images" => $"16-bit interface images and fonts (data/common, data/mN/images){about}" + (v2 ? ". reRECOIL v2 draws them until its new renderer." : ""),
-            "rgbaimages" => $"32-bit interface images and fonts, with the PNGs' exact pixels (data/common, data/mN/images){about}. reRECOIL v2 draws them from its new renderer on.",
+            "rgbaimages" => $"32-bit interface images and fonts, with the PNGs' exact pixels (data/common, data/mN/images){about}",
             "rgbatextures" when output.Pack is { } pack => output.FullSize
                 ? (output.Estimate is { } full
                     ? $"32-bit texture pack: all {full.Textures:N0} textures at their authored size, {Size(full.NeedBytes)} of texture memory{about}"
@@ -232,9 +221,7 @@ internal sealed class SourceExportSelection
                     + (fullTier != null ? $". The full-size pack is {fullTier}." : "."),
             "textures" when output.Pack is { } pack => (output.Automatic
                 ? $"Automatic 16-bit Direct3D pack: every texture at full size, named for the {pack.BudgetBytes / MiB:0.#} MB they need"
-                : pack.Kind == TexturePackKind.Hardware ? $"16-bit Direct3D texture pack for {pack.BudgetBytes / MiB:0.#} MB cards, textures up to {pack.MaximumDimension} texels"
-                : pack.BudgetBytes is long budget ? $"16-bit software-renderer texture pack, {budget / MiB:0.#} MB, textures up to {pack.MaximumDimension} texels"
-                : $"16-bit software-renderer texture pack without a budget, textures up to {pack.MaximumDimension} texels") + about,
+                : $"16-bit Direct3D texture pack for {pack.BudgetBytes / MiB:0.#} MB cards, textures up to {pack.MaximumDimension} texels") + about,
             _ => $"{output.Family} built from {output.Inputs.Count:N0} source files",
         };
     }
@@ -247,8 +234,8 @@ internal sealed class SourceExportSelection
     }
     internal void Refresh() { foreach (var set in Sets()) set.Notify(); Changed?.Invoke(); }
     /// <summary>
-    /// Remembers every file's choice under its <see cref="SourceExportFile.ChoiceKey"/> in the target's list and, for target
-    /// v2, how new 32-bit files start (<see cref="NewThirtyTwoBitClear"/>); a failed save leaves the settings as they were.
+    /// Remembers every file's choice under its <see cref="SourceExportFile.ChoiceKey"/> in the target's list and how new
+    /// 32-bit files start (<see cref="NewThirtyTwoBitClear"/>); a failed save leaves the settings as they were.
     /// </summary>
     internal void Remember(StudioSettings settings)
     {
@@ -257,41 +244,36 @@ internal sealed class SourceExportSelection
         catch { before.Restore(settings); throw; }
     }
     /// <summary>
-    /// Writes the choices into the target's list of <paramref name="settings"/> without saving: every file's choice under its key;
-    /// target v1 also drops the 32-bit keys an earlier version kept in that list (no v1 file has one). Other keys stay: they
-    /// are other projects' files. Target v2 records how new 32-bit files start; a plan without 32-bit files leaves that as it is.
+    /// Applies this plan's selection by key while preserving choices for other projects. Each RECOIL target
+    /// independently remembers whether to select new true-color files.
     /// </summary>
     internal void Apply(StudioSettings settings)
     {
         var uncheckedPaths = settings.ExportUnchecked(Target).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (Target == ExportTarget.V1) uncheckedPaths.RemoveWhere(ThirtyTwoBitKey);
         foreach (var file in Files)
             if (file.Selected) uncheckedPaths.Remove(file.ChoiceKey); else uncheckedPaths.Add(file.ChoiceKey);
         if (uncheckedPaths.Count > StudioSettings.MaximumExportChoices) throw new InvalidOperationException("Too many remembered export choices. Select more files before closing this window.");
         settings.SetExportUnchecked(Target, uncheckedPaths.Order(StringComparer.Ordinal).ToList());
-        if (Target == ExportTarget.V2 && ThirtyTwoBitPacks.Files.Count > 0) settings.ExportRgbaClearedV2 = ThirtyTwoBitPacks.Selected == 0;
-    }
-    /// <summary>A remembered choice of a 32-bit file: an rgbatexture pack, rgbaimage.zbd or a mission's full-size 32-bit pack.</summary>
-    internal static bool ThirtyTwoBitKey(string key)
-    {
-        string name = FileName(key);
-        return name.StartsWith("rgbatexture", StringComparison.OrdinalIgnoreCase) || name.Equals("rgbaimage.zbd", StringComparison.OrdinalIgnoreCase)
-            || name.Equals(FullSizeKind, StringComparison.OrdinalIgnoreCase);
+        if (ThirtyTwoBitPacks.Files.Count > 0)
+        {
+            if (Target == ExportTarget.V1) settings.ExportRgbaClearedV1 = NewThirtyTwoBitClear;
+            else if (Target == ExportTarget.V2) settings.ExportRgbaClearedV2 = NewThirtyTwoBitClear;
+        }
     }
 }
 
 /// <summary>
-/// The export window's remembered state in the settings (target, both targets' choices and destinations, v2's 32-bit start
+/// The export window's remembered state in the settings (target, both targets' choices and destinations, each target's 32-bit start
 /// rule), taken before a change so that a failed save can put it back.
 /// </summary>
-internal sealed record SourceExportMemory(string Target, List<string> UncheckedV1, List<string> UncheckedV2, string? DestinationV1, string? DestinationV2, bool RgbaClearedV2, List<string> UncheckedMw3, string? DestinationMw3)
+internal sealed record SourceExportMemory(string Target, List<string> UncheckedV1, List<string> UncheckedV2, string? DestinationV1, string? DestinationV2, bool RgbaClearedV1, bool RgbaClearedV2, List<string> UncheckedMw3, string? DestinationMw3)
 {
     internal static SourceExportMemory Of(StudioSettings settings) => new(settings.ExportTarget, settings.ExportUncheckedOutputs, settings.ExportUncheckedOutputsV2,
-        settings.ExportDestination, settings.ExportDestinationV2, settings.ExportRgbaClearedV2, settings.ExportUncheckedOutputsMw3, settings.ExportDestinationMw3);
+        settings.ExportDestination, settings.ExportDestinationV2, settings.ExportRgbaClearedV1, settings.ExportRgbaClearedV2, settings.ExportUncheckedOutputsMw3, settings.ExportDestinationMw3);
     internal void Restore(StudioSettings settings)
     {
         settings.ExportTarget = Target; settings.ExportUncheckedOutputs = UncheckedV1; settings.ExportUncheckedOutputsV2 = UncheckedV2;
-        settings.ExportDestination = DestinationV1; settings.ExportDestinationV2 = DestinationV2; settings.ExportRgbaClearedV2 = RgbaClearedV2;
+        settings.ExportDestination = DestinationV1; settings.ExportDestinationV2 = DestinationV2; settings.ExportRgbaClearedV1 = RgbaClearedV1; settings.ExportRgbaClearedV2 = RgbaClearedV2;
         settings.ExportUncheckedOutputsMw3 = UncheckedMw3; settings.ExportDestinationMw3 = DestinationMw3;
     }
 }
@@ -323,7 +305,7 @@ internal sealed class SourceExportSection(string id, string label, string detail
 {
     internal string Id { get; } = id;
     internal string Label { get; } = label;
-    /// <summary>Direct3D, software or 32-bit; shown beside the label when the section has three columns or more.</summary>
+    /// <summary>Pack depth; shown beside the label when the section has three columns or more.</summary>
     internal string Detail { get; } = detail;
     internal IReadOnlyList<SourceExportKind> Kinds { get; } = kinds;
 }
@@ -356,7 +338,7 @@ internal sealed class SourceExportFile(SourceExportSelection owner, string path,
     internal string Description { get; } = description;
     /// <summary>"16-bit" or "32-bit" for a pack, from the plan's pack kind (what dithering reaches); null for a file that is not a pack.</summary>
     internal string? Format { get; init; }
-    /// <summary>The panel box holding the pack: "direct3d", "software" or "32-bit"; null for a file that is not a pack.</summary>
+    /// <summary>The panel box holding the pack: "direct3d" or "32-bit"; null for a file that is not a pack.</summary>
     internal string? Pack { get; init; }
     /// <summary>What the choice is remembered by: the normalized path, or a mission's full-size 32-bit pack's role.</summary>
     internal string ChoiceKey { get; init; } = SourceExportSelection.Normalize(path);
@@ -426,7 +408,7 @@ internal sealed record SourceExportDestination(string? Path, bool? Exists, int? 
                 if (File.Exists(System.IO.Path.Combine(full, output.Replace('/', System.IO.Path.DirectorySeparatorChar)))) existing++;
             }
             var version200 = target == ExportTarget.V1 ? LeftVersion200(full, selected, token) : [];
-            var shadows = Shadowing(full, selected, token);
+            var shadows = Shadowing(full, selected, token, target);
             return new(path, true, existing, selected.Count, null)
             {
                 Shadows = [.. shadows.Take(ShadowsShown)], ShadowCount = shadows.Count, SharedWithV1 = shared,
@@ -436,7 +418,7 @@ internal sealed record SourceExportDestination(string? Path, bool? Exists, int? 
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return Refused(ex.Message); }
     }
     /// <summary>The caution when target v2's folder is target v1's too (design/export-target-v1-v2.md §6), in the window and in the export's report.</summary>
-    internal const string SharedWithV1Caution = "Exports for Recoil and reRECOIL v1 go to this folder too. They cannot load the version-200 worlds and animations that this export writes.";
+    internal const string SharedWithV1Caution = "Exports for reRECOIL v1 go to this folder too. It cannot load the version-200 worlds and animations that this export writes.";
     /// <summary>Whether <paramref name="folder"/> is target v1's folder too while <paramref name="written"/> holds a world or animations (target v2's caution).</summary>
     internal static bool SharesV1Folder(string folder, string? v1Folder, IEnumerable<string> written)
     {
@@ -455,7 +437,7 @@ internal sealed record SourceExportDestination(string? Path, bool? Exists, int? 
     }
     /// <summary>
     /// For each mission where the selection writes gamez.zbd or anim.zbd but not both, the other file when the destination holds
-    /// it at version or format 200 (reRECOIL v2's): Recoil and reRECOIL v1 then cannot load that mission. Only each candidate's
+    /// it at version or format 200 (reRECOIL v2's): reRECOIL v1 then cannot load that mission. Only each candidate's
     /// header is read (<see cref="FormatRegistry.Probe"/>); a file that cannot be read is left to the export's report.
     /// </summary>
     internal static List<string> LeftVersion200(string destination, IReadOnlyCollection<string> selected, CancellationToken token)
@@ -476,32 +458,29 @@ internal sealed record SourceExportDestination(string? Path, bool? Exists, int? 
     }
 
     /// <summary>
-    /// The packs in the mission folders the selection writes packs of a family into that are larger than the largest it
-    /// writes there and that it does not write: the game opens the largest rtexture&lt;N&gt; at or below its texture memory, and
-    /// reRECOIL v2 the largest rgbatexture&lt;N&gt;, so either would load the leftover instead. Software packs, chosen by an option,
-    /// are left to the export's report. Each folder is listed as the export lists it (<see cref="BuildProfiles.ShadowingPacks(string, string, IReadOnlyCollection{string}, CancellationToken, bool)"/>);
-    /// a folder that cannot be listed is skipped (the export's report still names what it leaves).
+    /// Larger packs in the destination with the same target and texture depth can win over a selected pack.
+    /// List each selected mission once. Unreadable folders are reported by the export itself.
     /// </summary>
-    internal static List<SourceExportShadow> Shadowing(string destination, IReadOnlyCollection<string> selected, CancellationToken token)
+    internal static List<SourceExportShadow> Shadowing(string destination, IReadOnlyCollection<string> selected, CancellationToken token, ExportTarget target)
     {
         List<SourceExportShadow> found = [];
         foreach (var mission in selected.Where(p => p.Count(c => c == '/') == 1).GroupBy(p => p[..p.IndexOf('/')], StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, SourceExportSelection.Natural))
         {
             token.ThrowIfCancellationRequested();
             string[] names = [.. mission.Select(p => p[(p.IndexOf('/') + 1)..])];
-            static long? Megabytes(string name, bool rgba) => rgba ? BuildProfiles.RgbaTextureMegabytes(name)
+            long? Megabytes(string name, bool rgba) => rgba ? BuildProfiles.RgbaTextureMegabytes(name, target)
                 : TexturePackVariant.FromFileName(name) is { Kind: TexturePackKind.Hardware, BudgetBytes: long budget } ? budget >> 20 : null;
             // The largest pack of each family the selection writes there; none: nothing to compare with, nothing listed.
             var ours = new[] { false, true }.Select(rgba => (Rgba: rgba, Largest: names.Select(n => (Name: n, Megabytes: Megabytes(n, rgba))).Where(n => n.Megabytes != null)
                 .OrderByDescending(n => n.Megabytes).FirstOrDefault())).Where(f => f.Largest.Megabytes != null).ToArray();
             if (ours.Length == 0) continue;
             IReadOnlyList<string> left;
-            try { left = BuildProfiles.LeftPacks(destination, mission.Key, names, token); }
+            try { left = BuildProfiles.LeftPacks(destination, mission.Key, names, token, target); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             foreach (var (rgba, largest) in ours)
                 foreach (string pack in left)
                     if (Megabytes(pack, rgba) is long megabytes && megabytes > largest.Megabytes)
-                        found.Add(new(pack, $"{mission.Key}/{largest.Name}".ToLowerInvariant(), rgba ? "reRECOIL v2" : "the game"));
+                        found.Add(new(pack, $"{mission.Key}/{largest.Name}".ToLowerInvariant(), rgba ? SourceExportSelection.Game(target) : "the game"));
         }
         return found;
     }

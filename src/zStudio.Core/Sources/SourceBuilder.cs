@@ -20,9 +20,7 @@ public sealed record SourceOutputPlan(string Path, string Family, IReadOnlyList<
     /// <summary>
     /// For a texture or image pack, its estimated output size (<see cref="TexturePackBuilder.Estimate"/>,
     /// <see cref="RgbaPackBuilder.Estimate"/>), from the sizes and transparency planning read; null when planning read none
-    /// (a plan without the run's snapshot, as without the automatic packs) or a texture, or for a software pack its
-    /// direct-colour textures, could not be read, which the pack's build then reports. Software palette pages are
-    /// conservatively estimated; an empty page makes the written file slightly smaller.
+    /// (as when listing without the automatic packs), or the source texture could not be read.
     /// </summary>
     public PackEstimate? Estimate { get; init; }
     /// <summary>What planning found about the output, reported with its build (an automatic pack too small for its textures).</summary>
@@ -75,8 +73,6 @@ public sealed record SourceExportReport(string? Destination, IReadOnlyList<Sourc
 public static partial class SourceBuilder
 {
     public const string SoundsFolder = "data/common/sounds", SoundDefinitions = "data/common/zrdr/sounds.zrd";
-    /// <summary>The HIGH, MED and LOW sound banks, in the order of their sounds.zrd declarations.</summary>
-    internal static readonly string[] Banks = ["soundsh.zbd", "soundsm.zbd", "soundsl.zbd"];
 
     /// <summary>Bounds aggregate enumeration and publication work across all planned outputs.</summary>
     internal const int MaximumPlanInputs = 1_000_000;
@@ -96,8 +92,7 @@ public static partial class SourceBuilder
     /// Without <paramref name="automaticPacks"/> the automatic packs and the 32-bit tiers are left out: naming them reads every
     /// mission texture's resolved PNG (and, for the automatic pack, its transparency), which listing the worlds or building one
     /// for a preview does not need. With them every pack gets its estimate (<see cref="SourceOutputPlan.Estimate"/>), which
-    /// decodes the interface images once for the run (their transparency sizes image.zbd's alpha planes) and traces each
-    /// mission's direct-colour textures (<see cref="Snapshot.DirectTextures"/>) for its software packs. <paramref name="token"/> is
+    /// decodes the interface images once for the run (their transparency sizes image.zbd's alpha planes). <paramref name="token"/> is
     /// observed while the project's folders are scanned (each scan visits at most <see cref="SourceProject.MaximumScannedEntries"/>).
     /// </summary>
     public static IReadOnlyList<SourceOutputPlan> Plan(string root, IReadOnlyCollection<string>? added = null, bool automaticPacks = true, CancellationToken token = default)
@@ -167,7 +162,7 @@ public static partial class SourceBuilder
         var scripts = SourceProject.Files(root, SourceProject.GameGenFolder, n => n.EndsWith(".gs", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".gw", StringComparison.OrdinalIgnoreCase), added, token, inventory);
         if (scripts.Count > 0) AddPlan(new("interp.zbd", "scripts", scripts));
         var sounds = SourceProject.Files(root, SoundsFolder, n => n.EndsWith(".wav", StringComparison.OrdinalIgnoreCase), added, token, inventory);
-        if (sounds.Count > 0) foreach (string bank in Banks) AddPlan(new(bank, "sounds", sounds));
+        if (sounds.Count > 0) AddPlan(new("soundsh.zbd", "sounds", sounds));
         // Listing data for its mission folders is a scan too: every entry counts, and the token is observed at each.
         var missions = SourceProject.MissionFolders(root, token, inventory: inventory);
         // A world may load any model in the project, and animations any keyframe script; which depends on the sources.
@@ -189,7 +184,7 @@ public static partial class SourceBuilder
         {
             var imagePack = TexturePackVariant.FromFileName("image.zbd")! with { Dithering = dithering };
             AddPlan(new("image.zbd", "images", images) { Pack = imagePack, Estimate = snapshot == null ? null : ImageEstimate(images, imagePack, snapshot, token) });
-            // The same images as RGBA8 for reRECOIL v2, at their authored size: no budget, so nothing to plan from their sizes.
+            // The same images as RGBA8 for both games, at their authored size: no budget, so nothing to plan from their sizes.
             AddPlan(new(BuildProfiles.RgbaImageFile, "rgbaimages", images) { Pack = BuildProfiles.RgbaImages, Estimate = snapshot == null ? null : RgbaImageEstimate(images, snapshot, token) });
         }
         foreach (var mission in missions)
@@ -228,11 +223,9 @@ public static partial class SourceBuilder
             {
                 List<SourceOutputPlan> packs = [];
                 bool promised = false, planned = false;
-                // Every 16-bit pack is estimated from the same textures, sized and fitted as its build will (null: not known; a
-                // software pack also needs to know which textures keep direct colour).
-                var (sixteenBit, directKnown) = automaticPacks ? PlannedTextures(name, textures, snapshot!, token) : (null, false);
+                var sixteenBit = automaticPacks ? PlannedTextures(name, textures, snapshot!, token) : null;
                 PackEstimate? Estimate(TexturePackVariant variant) =>
-                    sixteenBit == null || variant.Kind == TexturePackKind.Software && !directKnown ? null : TexturePackBuilder.Estimate(sixteenBit, variant, token);
+                    sixteenBit == null ? null : TexturePackBuilder.Estimate(sixteenBit, variant, token);
                 foreach (var pack in BuildProfiles.TexturePacks)
                 {
                     if (!pack.Automatic) { packs.Add(new($"{name}/{pack.File}", "textures", textures) { Pack = pack.Variant with { Dithering = dithering }, Images = images, Estimate = Estimate(pack.Variant) }); continue; }
@@ -257,9 +250,10 @@ public static partial class SourceBuilder
                 if (automaticPacks)
                 {
                     var (need, sized) = RgbaTextures(root, name, textures, snapshot!, token);
-                    foreach (var (pack, fullSize) in BuildProfiles.RgbaTiers(need))
-                        AddPlan(new($"{name}/{pack.FileName}", "rgbatextures", textures)
-                        { Pack = pack, FullSize = fullSize, Estimate = sized == null ? null : RgbaPackBuilder.Estimate(sized, checked((uint)(pack.BudgetBytes!.Value >> 20)), token) });
+                    foreach (var target in ExportTargets.All)
+                        foreach (var (pack, fullSize) in BuildProfiles.RgbaTiers(need, target))
+                            AddPlan(new($"{name}/{pack.FileName}", "rgbatextures", textures)
+                            { Pack = pack, FullSize = fullSize, Estimate = sized == null ? null : RgbaPackBuilder.Estimate(sized, checked((uint)(pack.BudgetBytes!.Value >> 20)), token) });
                 }
             }
         }
@@ -785,9 +779,6 @@ public static partial class SourceBuilder
         try
         {
             List<SourceExportResult> results = [];
-            // At most three banks, each with bounded diagnostics. Source cue findings are identical across banks;
-            // retain them on the first selected bank so checking/exporting one bank also reports them.
-            HashSet<string> soundWarnings = new(StringComparer.Ordinal);
             // The digest of each output's bytes as they were built and reopened, which its staged file must still have when it is installed.
             Dictionary<string, JournalDigest> contents = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, Animation.AnimationPackage> packages = new(StringComparer.OrdinalIgnoreCase);
@@ -808,10 +799,9 @@ public static partial class SourceBuilder
                         await using FileStream written = directories.OpenFile(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.WriteThrough);
                         await written.WriteAsync(built.Bytes, token); await written.FlushAsync(token); written.Flush(true);
                     }
-                    var warnings = plan.Family == "sounds" ? built.Warnings.Where(soundWarnings.Add).ToArray() : built.Warnings;
                     int items = plan.Family.StartsWith("mw3-", StringComparison.Ordinal) ? check.Probe.Family switch
                     { FormatFamily.GameZ => check.Scene?.Nodes.Count ?? 0, FormatFamily.Animation => check.Animations?.Entries.Count ?? 0, _ => check.Assets.Count } : built.Items;
-                    results.Add(new(plan.Path, plan.Family, "built", built.Bytes.Length, items, warnings) { Reduced = built.Reduced });
+                    results.Add(new(plan.Path, plan.Family, "built", built.Bytes.Length, items, built.Warnings) { Reduced = built.Reduced });
                     if (built.Package != null) packages[plan.Path.Split('/')[0]] = built.Package;
                 }
                 catch (Exception ex) when (IsBuildFailure(ex))
@@ -825,7 +815,7 @@ public static partial class SourceBuilder
             // failure.
             BoundedDiagnostics notes = new();
             // First, since it matters most: a mission's world and animations are read together, and one this export does not
-            // replace, left by an export for reRECOIL v2, keeps Recoil and reRECOIL v1 from loading the mission (reRECOIL v2 reads
+            // replace, left by an export for reRECOIL v2, keeps reRECOIL v1 from loading the mission (reRECOIL v2 reads
             // both versions).
             if (destination != null && target is null or ExportTarget.V1)
                 foreach (string mission in results.Where(r => r.Status == "built" && r.Family is "world" or "animations").Select(r => r.Path.Split('/')[0]).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -841,22 +831,20 @@ public static partial class SourceBuilder
                         if (probe is { Family: FormatFamily.Unknown, Recognition: Recognition.Malformed })
                             notes.Add($"The destination's {relative} could not be read ({probe.Description}); if an export for reRECOIL v2 left it, Recoil cannot load the mission.");
                         else if (probe.Version == 200 && probe.Family == family)
-                            notes.Add($"{relative} is not being replaced by this export, and it is {(family == FormatFamily.GameZ ? "world version 200" : "animation format 200")} for reRECOIL v2, which Recoil and reRECOIL v1 cannot load beside the exported files. Export it too if this project builds it, or delete it.");
+                            notes.Add($"{relative} is not being replaced by this export, and it is {(family == FormatFamily.GameZ ? "world version 200" : "animation format 200")} for reRECOIL v2, which reRECOIL v1 cannot load beside the exported files. Export it too if this project builds it, or delete it.");
                     }
             // The game opens the largest hardware pack its texture memory allows, so one left from another export would win.
             if (destination != null)
                 try
                 {
                     InventoryBudget destinationInventory = new();
-                    // The 16-bit packs, then the 32-bit ones (reRECOIL v2 opens the largest rgbatexture<N> its texture memory allows).
+                    // Both depths choose from the target's own family of memory-sized packs.
                     foreach (bool rgba in new[] { false, true })
                     {
                         string family = rgba ? "rgbatextures" : "textures";
                         foreach (string mission in results.Where(r => r.Family == family).Select(r => r.Path.Split('/')[0]).Distinct(StringComparer.OrdinalIgnoreCase))
-                            foreach (string pack in BuildProfiles.ShadowingPacks(destination, mission, results.Where(p => p.Family == family && p.Status == "built" && p.Path.StartsWith(mission + "/", StringComparison.OrdinalIgnoreCase)).Select(p => p.Path[(mission.Length + 1)..]).ToArray(), SourceProject.MaximumScannedEntries, token, destinationInventory, rgba)
-                                // reRECOIL v2 never draws a software pack, so one left there shadows nothing for it.
-                                .Where(pack => target != ExportTarget.V2 || TexturePackVariant.FromFileName(Path.GetFileName(pack))?.Kind != TexturePackKind.Software))
-                                if (rgba) notes.Add($"{pack} is not being replaced by this export, but reRECOIL v2 may load it instead of the exported 32-bit packs (it opens the largest rgbatexture<N> its texture memory allows). Delete it, or include it in the selected outputs if this project builds it.");
+                            foreach (string pack in BuildProfiles.ShadowingPacks(destination, mission, results.Where(p => p.Family == family && p.Status == "built" && p.Path.StartsWith(mission + "/", StringComparison.OrdinalIgnoreCase)).Select(p => p.Path[(mission.Length + 1)..]).ToArray(), SourceProject.MaximumScannedEntries, token, destinationInventory, rgba, target))
+                                if (rgba) notes.Add($"{pack} is not being replaced by this export, but the game may load it instead of the exported 32-bit packs when its texture memory allows. Delete it, or include it in the selected outputs if this project builds it.");
                                 else notes.Add($"{pack} is not being replaced by this export, but the game may load it instead of the exported ones. Delete it, or include it in the selected outputs if this project builds it.");
                     }
                 }
@@ -1341,32 +1329,24 @@ public static partial class SourceBuilder
         catch (Exception ex) when (IsBuildFailure(ex) && ex is not InventoryCapacityException) { return TextureMemory(root, textures, variant, token); }
     }
     /// <summary>
-    /// The textures of a mission's 16-bit packs as their builds will hold them (<see cref="TexturePackBuilder.Estimate"/>): every
-    /// texture its packs hold (<see cref="PackInputs"/>), sized and classified as the run decoded it (decoding it now when the
-    /// run has not, as <see cref="PackMemory"/> does), direct in a software pack where its build keeps direct colour
-    /// (<see cref="Snapshot.DirectTextures"/>). Null when the world does not assemble or a texture does not decode, which the
-    /// build of those packs reports; <c>DirectKnown</c> false when only the direct-colour textures could not be traced (the
-    /// Direct3D packs do not need them; the software packs' build reports why).
+    /// Resolve and classify the source textures once to estimate every 16-bit Direct3D tier for this mission.
     /// </summary>
-    internal static (IReadOnlyList<PlannedTexture>? Textures, bool DirectKnown) PlannedTextures(string mission, IReadOnlyList<string> textures, Snapshot snapshot, CancellationToken token)
+    private static IReadOnlyList<PlannedTexture>? PlannedTextures(string mission, IReadOnlyList<string> textures, Snapshot snapshot, CancellationToken token)
     {
         try
         {
-            var (inputs, _, _) = PackInputs(new($"{mission}/textures", "textures", textures), snapshot, token);
-            IReadOnlySet<string>? direct;
-            try { direct = snapshot.DirectTextures(mission, token); }
-            catch (Exception ex) when (IsBuildFailure(ex) && ex is not InventoryCapacityException) { direct = null; }
+            var inputs = TextureInputs(textures, mission, snapshot, token);
             List<PlannedTexture> planned = [];
             foreach (var (input, name) in inputs)
             {
                 token.ThrowIfCancellationRequested();
                 if (snapshot.Texture(input) is null) Decode(input, snapshot, token);
                 var (width, height, transparency) = snapshot.Texture(input)!.Value;
-                planned.Add(new(TextureSources.SortKey(input), name, width, height, transparency, direct?.Contains(name) == true));
+                planned.Add(new(TextureSources.SortKey(input), name, width, height, transparency));
             }
-            return (planned, direct != null);
+            return planned;
         }
-        catch (Exception ex) when (IsBuildFailure(ex) && ex is not InventoryCapacityException) { return (null, false); }
+        catch (Exception ex) when (IsBuildFailure(ex) && ex is not InventoryCapacityException) { return null; }
     }
     /// <summary>
     /// What image.zbd will be (<see cref="TexturePackBuilder.Estimate"/>): every interface image at its authored size, with an
@@ -1402,7 +1382,7 @@ public static partial class SourceBuilder
     {
         try
         {
-            var (inputs, _, _) = PackInputs(new($"{mission}/{BuildProfiles.RgbaTextureFile(BuildProfiles.RgbaSmallestMegabytes)}", "rgbatextures", textures), snapshot, token);
+            var inputs = TextureInputs(textures, mission, snapshot, token);
             long total = 0; List<RgbaPackBuilder.Planned> planned = [];
             foreach (var (input, name) in inputs)
             {
@@ -1525,7 +1505,7 @@ public static partial class SourceBuilder
         }
     }
     /// <summary>
-    /// A mission's 32-bit texture pack for reRECOIL v2 (<see cref="RgbaPackBuilder"/>): the textures of its 16-bit packs (the
+    /// A mission's 32-bit texture pack (<see cref="RgbaPackBuilder"/>): the textures of its 16-bit packs (the
     /// same inputs, names, order and edge modes, <see cref="PackInputs"/>), at their authored sizes in the full-size tier and
     /// reduced to fit the budget in a smaller one, whose result lists the textures it reduced.
     /// </summary>
@@ -1543,7 +1523,7 @@ public static partial class SourceBuilder
         return new(built.Bytes, built.Sizes.Count, [.. plan.Notes, .. warnings, .. built.Warnings])
         { Reduced = [.. built.Reduced.Select(r => new SourceReducedTexture(r.Name, r.Width, r.Height, r.StoredWidth, r.StoredHeight))] };
     }
-    /// <summary>rgbaimage.zbd: the interface images of image.zbd as RGBA8 for reRECOIL v2, each at its authored size (<see cref="RgbaPackBuilder"/>).</summary>
+    /// <summary>rgbaimage.zbd: the interface images of image.zbd as RGBA8 for both games, each at its authored size (<see cref="RgbaPackBuilder"/>).</summary>
     private static Built BuildRgbaImages(SourceOutputPlan plan, Snapshot snapshot, CancellationToken token)
     {
         CheckCount(plan.Path, plan.Inputs.Count);
@@ -1668,7 +1648,6 @@ public static partial class SourceBuilder
     {
         long retained = 8L + plan.Inputs.Count * ArchiveSources.RecordSize;
         FormatRegistry.ValidateDocumentSize(retained);
-        int bank = Array.IndexOf(Banks, plan.Path.ToLowerInvariant());
         var declared = snapshot.Exists(SoundDefinitions) ? DeclaredFormats(snapshot.Read(SoundDefinitions, token, ProjectReadLimits.Resource()), token) : new();
         BoundedDiagnostics warnings = new(); List<ArchiveSources.Entry> entries = []; Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
         foreach (string input in plan.Inputs)
@@ -1680,8 +1659,8 @@ public static partial class SourceBuilder
             try
             {
                 var info = WaveDecoder.Read(source, token);
-                if (declared.TryGetValue(name, out var formats)) payload = WaveConverter.Convert(source, formats[bank], info, token);
-                else { payload = WaveConverter.ClampCues(source, info, token); if (bank == 0) warnings.Add($"{name} has no format in sounds.zrd; every bank uses the source format."); }
+                if (declared.TryGetValue(name, out var high)) payload = WaveConverter.Convert(source, high, info, token);
+                else { payload = WaveConverter.ClampCues(source, info, token); warnings.Add($"{name} has no HIGH format in sounds.zrd; soundsh.zbd uses the source format."); }
                 int frames = info.DataLength / info.BlockAlign;
                 foreach (var cue in info.Cues)
                 {
@@ -1707,15 +1686,15 @@ public static partial class SourceBuilder
     }
 
     /// <summary>
-    /// HIGH/MED/LOW formats per WAV file from sounds.zrd, whose sound rows read
+    /// Read the format ceiling of each WAV for the requested quality from sounds.zrd, whose sound rows read
     /// <c>( id file flags… HIGH ( rate bits channels ) MED ( … ) LOW ( … ) )</c>. The first declaration of a file wins.
     /// </summary>
-    internal static Dictionary<string, WaveFormat[]> DeclaredFormats(byte[] definitions, CancellationToken token)
+    internal static Dictionary<string, WaveFormat> DeclaredFormats(byte[] definitions, CancellationToken token, string quality = "HIGH")
     {
         token.ThrowIfCancellationRequested();
         ProjectReadLimits.Resource().Validate(definitions);
         var root = ZrdText.LooksLikeText(definitions) ? ZrdText.Parse(definitions, token) : ZrdDecoder.Read(definitions, token);
-        Dictionary<string, WaveFormat[]> formats = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, WaveFormat> formats = new(StringComparer.OrdinalIgnoreCase);
         Visit(root, 0);
         return formats;
         void Visit(ZrdNode node, int depth)
@@ -1733,7 +1712,7 @@ public static partial class SourceBuilder
                             return new((int)r.Bits, (int)b.Bits, (int)ch.Bits);
                     return null;
                 }
-                if (Read("HIGH") is { } high && Read("MED") is { } medium && Read("LOW") is { } low) formats.TryAdd(Path.GetFileName(file), [high, medium, low]);
+                if (Read(quality) is { } format) formats.TryAdd(Path.GetFileName(file), format);
             }
             foreach (var child in c) Visit(child, depth + 1);
         }

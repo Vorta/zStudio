@@ -156,29 +156,20 @@ public sealed class SourceProjectCorpusTests
                     if (tokens[0].StartsWith("set", StringComparison.Ordinal) && tokens.Count > 2 && tokens[1] == "dbName") Assert.EndsWith(".gltf", tokens[2], StringComparison.OrdinalIgnoreCase);
                     Assert.DoesNotContain(tokens, t => t.EndsWith(".tif", StringComparison.OrdinalIgnoreCase));
                 }
-            foreach (string bank in new[] { "soundsh.zbd", "soundsm.zbd", "soundsl.zbd" })
+            var shippedSounds = Members(Path.Combine(corpus, "soundsh.zbd"));
+            var rebuiltSounds = Members(Path.Combine(exported, "soundsh.zbd"));
+            Assert.Equal(shippedSounds.Keys.Order(StringComparer.OrdinalIgnoreCase), rebuiltSounds.Keys.Order(StringComparer.OrdinalIgnoreCase));
+            foreach (var (name, bytes) in shippedSounds)
             {
-                var shipped = Members(Path.Combine(corpus, bank)); var built = Members(Path.Combine(exported, bank));
-                Assert.Equal(shipped.Keys.Order(StringComparer.OrdinalIgnoreCase), built.Keys.Order(StringComparer.OrdinalIgnoreCase));
-                foreach (var (name, bytes) in shipped)
+                var expected = WaveDecoder.Read(bytes, Token);
+                byte[] corrected = bytes.ToArray();
+                int frames = expected.DataLength / expected.BlockAlign;
+                foreach (var cue in expected.Cues.Where(c => c.Position > frames || c.SampleOffset > frames))
                 {
-                    var expected = WaveDecoder.Read(bytes, Token); var actual = WaveDecoder.Read(built[name], Token);
-                    Assert.Equal((expected.SampleRate, expected.BitsPerSample, expected.Channels), (actual.SampleRate, actual.BitsPerSample, actual.Channels));
-                    Assert.InRange(actual.DataLength / actual.BlockAlign - expected.DataLength / expected.BlockAlign, -2, 2);
-                    Assert.Equal(expected.Cues.Count, actual.Cues.Count);
-                    // The best-quality samples already satisfy their declarations. Only invalid cue fields change;
-                    // continue comparing every other byte rather than weakening equality to format/duration checks.
-                    if (bank == "soundsh.zbd")
-                    {
-                        byte[] corrected = bytes.ToArray(); int frames = expected.DataLength / expected.BlockAlign;
-                        foreach (var cue in expected.Cues.Where(c => c.Position > frames || c.SampleOffset > frames))
-                        {
-                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(corrected.AsSpan(cue.RecordOffset + 4), (uint)frames);
-                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(corrected.AsSpan(cue.RecordOffset + 20), (uint)frames);
-                        }
-                        Assert.Equal(corrected, built[name]);
-                    }
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(corrected.AsSpan(cue.RecordOffset + 4), (uint)frames);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(corrected.AsSpan(cue.RecordOffset + 20), (uint)frames);
                 }
+                Assert.Equal(corrected, rebuiltSounds[name]);
             }
 
             // Every keyframe script is the SI Animation Script the shipped keyframes came from.
@@ -206,7 +197,7 @@ public sealed class SourceProjectCorpusTests
             SourceWorlds.AddModel(edits, "m1", new(new(vehicle.Path, vehicle.Name), definitions.Select(d => d.Path).ToArray()), Token);
             edits.Save(Token);
             string added = Path.Combine(work, "added");
-            var withVehicle = await SourceBuilder.ExportAsync(project, added, ["m1/gamez.zbd", "m1/anim.zbd", "m1/rtexture16.zbd", "m1/texture2.zbd"], token: Token);
+            var withVehicle = await SourceBuilder.ExportAsync(project, added, ["m1/gamez.zbd", "m1/anim.zbd", "m1/rtexture16.zbd", "m1/rgbtexture8.zbd"], token: Token);
             Assert.Equal(0, withVehicle.Failed);
             var vehicleWorld = World(Path.Combine(added, "m1", "gamez.zbd"));
             var root = vehicleWorld.Nodes.Single(n => n.Name == vehicle.Name);
@@ -214,7 +205,7 @@ public sealed class SourceProjectCorpusTests
             HashSet<string> textures = new(StringComparer.OrdinalIgnoreCase);
             Collect(root, 0);
             Assert.NotEmpty(textures);
-            foreach (string pack in new[] { "rtexture16.zbd", "texture2.zbd" })
+            foreach (string pack in new[] { "rtexture16.zbd", "rgbtexture8.zbd" })
             {
                 var names = FormatRegistry.Default.OpenBytes(pack, File.ReadAllBytes(Path.Combine(added, "m1", pack)), token: Token).Assets.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 Assert.All(textures, t => Assert.Contains(t, names));

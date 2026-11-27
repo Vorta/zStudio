@@ -17,8 +17,10 @@ public sealed class RgbaPackTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private const long MiB = 1 << 20;
 
-    [Fact]
-    public async Task FullSizePacksHoldTheMastersDecodedPixelsExactly()
+    [Theory]
+    [InlineData(ExportTarget.V1, "rgbtexture8.zbd", 8u)]
+    [InlineData(ExportTarget.V2, "rgbatexture64.zbd", 64u)]
+    public async Task FullSizePacksHoldTheMastersDecodedPixelsExactly(ExportTarget target, string file, uint budget)
     {
         // Must-have (data integrity): every PNG encoding a project may hold reaches the pack as zStudio decodes it, at its
         // authored size, with the RGB of transparent pixels; in the 16-bit packs' names, order and edge modes.
@@ -48,19 +50,19 @@ public sealed class RgbaPackTests
         Assert.Equal([0, 17, 34, 51], PngDecoder.Decode(masters["data/m1/textures/grey.png"], token: Token).Rgba.Where((_, i) => i % 4 == 0).Take(4));
 
         var plan = SourceBuilder.Plan(fixture.Project, token: Token);
-        var tiers = plan.Where(p => p.Family == "rgbatextures").ToArray();
-        Assert.Equal(["m1/rgbatexture64.zbd", "m2/rgbatexture64.zbd"], tiers.Select(p => p.Path));
+        var tiers = plan.Where(p => p.Family == "rgbatextures" && target.Builds(p)).ToArray();
+        Assert.Equal([$"m1/{file}", $"m2/{file}"], tiers.Select(p => p.Path));
         Assert.All(tiers, p => Assert.True(p.FullSize));
         string destination = Path.Combine(fixture.Root, "game");
-        var report = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rgbatexture64.zbd", "m1/rtexture16.zbd", "image.zbd", "rgbaimage.zbd"], token: Token, target: ExportTarget.V2);
+        var report = await SourceBuilder.ExportAsync(fixture.Project, destination, [$"m1/{file}", "m1/rtexture16.zbd", "image.zbd", "rgbaimage.zbd"], token: Token, target: target);
         Assert.Equal(0, report.Failed);
         Assert.All(report.Outputs, o => Assert.Empty(o.Reduced));
 
-        foreach (var (pack, sixteen, kind) in new[] { ("m1/rgbatexture64.zbd", "m1/rtexture16.zbd", 1u), ("rgbaimage.zbd", "image.zbd", 2u) })
+        foreach (var (pack, sixteen, kind) in new[] { ($"m1/{file}", "m1/rtexture16.zbd", 1u), ("rgbaimage.zbd", "image.zbd", 2u) })
         {
             var doc = Open(destination, pack);
             Assert.Empty(doc.Diagnostics);
-            Assert.Equal((kind, kind == 1 ? 64u : 0u), (BinaryPrimitives.ReadUInt32LittleEndian(doc.Bytes.Span[12..]), BinaryPrimitives.ReadUInt32LittleEndian(doc.Bytes.Span[16..])));
+            Assert.Equal((kind, kind == 1 ? budget : 0u), (BinaryPrimitives.ReadUInt32LittleEndian(doc.Bytes.Span[12..]), BinaryPrimitives.ReadUInt32LittleEndian(doc.Bytes.Span[16..])));
             var packed = Open(destination, sixteen);
             // The same names in the same order, each with the 16-bit record's edge mode.
             Assert.Equal(packed.Assets.Select(a => a.Name), doc.Assets.Select(a => a.Name));
@@ -91,7 +93,9 @@ public sealed class RgbaPackTests
             fixture.Write($"data/m1/textures/large{i:D2}.png", PngEncoder.Encode(new(1024, 1024, rgba), Token));
         }
         // 17 textures of 4 MiB need 68 MiB at their authored size: the 128 MB tier holds them, the 64 MB tier reduces them.
-        var tiers = SourceBuilder.Plan(fixture.Project, token: Token).Where(p => p.Family == "rgbatextures" && p.Path.StartsWith("m1/", StringComparison.Ordinal)).ToArray();
+        var mission = SourceBuilder.Plan(fixture.Project, token: Token).Where(p => p.Family == "rgbatextures" && p.Path.StartsWith("m1/", StringComparison.Ordinal)).ToArray();
+        Assert.Equal([8L, 16, 32, 64, 128], mission.Where(p => ExportTarget.V1.Builds(p)).Select(p => p.Pack!.BudgetBytes!.Value / MiB));
+        var tiers = mission.Where(p => ExportTarget.V2.Builds(p)).ToArray();
         Assert.Equal([("m1/rgbatexture64.zbd", false, 64 * MiB), ("m1/rgbatexture128.zbd", true, 128 * MiB)], tiers.Select(p => (p.Path, p.FullSize, p.Pack!.BudgetBytes!.Value)));
         string[] outputs = ["m1/rgbatexture64.zbd", "m1/rgbatexture128.zbd", "m1/rtexture16.zbd"];
         string first = Path.Combine(fixture.Root, "first"), second = Path.Combine(fixture.Root, "second");

@@ -50,31 +50,29 @@ public sealed class SourceWaveCueTests
     }
 
     [Fact]
-    public async Task CheckAndExportWarnOncePerSourceCueIncludingLowerBankOnlyAndUndeclaredSounds()
+    public async Task CheckAndExportWarnOncePerSourceCueIncludingUndeclaredSounds()
     {
         using var fixture = new SourceFixture();
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         string input = "data/common/sounds/a.wav", path = SourceProject.Resolve(fixture.Project, input);
         byte[] source = Wave(); File.WriteAllBytes(path, source);
-        var check = await SourceBuilder.CheckAsync(fixture.Project, SourceBuilder.Banks, token: Token);
+        var check = await SourceBuilder.CheckAsync(fixture.Project, ["soundsh.zbd"], token: Token);
         AssertWarnings(check, input);
-        var lower = await SourceBuilder.CheckAsync(fixture.Project, ["soundsm.zbd"], token: Token);
-        AssertWarnings(lower, input);
         string destination = Path.Combine(fixture.Root, "export");
-        AssertWarnings(await SourceBuilder.ExportAsync(fixture.Project, destination, SourceBuilder.Banks, token: Token), input);
+        AssertWarnings(await SourceBuilder.ExportAsync(fixture.Project, destination, ["soundsh.zbd"], token: Token), input);
         Assert.Equal(source, File.ReadAllBytes(path));
         // Undeclared WAVs retain their format, but must not bypass cue correction.
         File.Move(path, SourceProject.Resolve(fixture.Project, "data/common/sounds/extra.wav"));
-        var undeclared = await SourceBuilder.ExportAsync(fixture.Project, Path.Combine(fixture.Root, "undeclared"), ["soundsl.zbd"], token: Token);
+        var undeclared = await SourceBuilder.ExportAsync(fixture.Project, Path.Combine(fixture.Root, "undeclared"), ["soundsh.zbd"], token: Token);
         AssertWarnings(undeclared, "data/common/sounds/extra.wav");
-        var member = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(fixture.Root, "undeclared/soundsl.zbd"))).Single(m => m.Name == "extra.wav");
+        var member = ArchiveSources.Read(File.ReadAllBytes(Path.Combine(fixture.Root, "undeclared/soundsh.zbd"))).Single(m => m.Name == "extra.wav");
         Assert.Equal(WaveConverter.Convert(source, SourceFixture.High, Token), member.Payload.ToArray());
     }
 
     private static void AssertWarnings(SourceExportReport report, string input)
     {
         Assert.Equal(0, report.Failed);
-        var warnings = report.Outputs.SelectMany(o => o.Warnings).ToArray();
+        var warnings = report.Outputs.SelectMany(o => o.Warnings).Where(w => w.Contains(": cue ", StringComparison.Ordinal)).ToArray();
         Assert.Equal(3, warnings.Length);
         foreach (int id in new[] { 1, 4, 5 })
         {

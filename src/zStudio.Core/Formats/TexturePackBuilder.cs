@@ -13,11 +13,11 @@ public enum TexturePackKind
     /// <summary><c>image.zbd</c>: 2D interface images copied as 16-bit rows, at their authored size.</summary>
     Interface,
     /// <summary>
-    /// <c>rgbatexture&lt;N&gt;.zbd</c>: a mission's textures as RGBA8 for reRECOIL v2, N its budget in MB (<see cref="RgbaPack"/>,
+    /// A mission's RGBA8 textures in rgbtexture (v1) or rgbatexture (v2), with a numeric MiB budget (<see cref="RgbaPack"/>,
     /// built by <see cref="RgbaPackBuilder"/>); the retail game never opens it.
     /// </summary>
     Rgba,
-    /// <summary><c>rgbaimage.zbd</c>: the interface images as RGBA8 for reRECOIL v2, at their authored size (<see cref="RgbaPack"/>).</summary>
+    /// <summary><c>rgbaimage.zbd</c>: the interface images as RGBA8 for reRECOIL, at their authored size (<see cref="RgbaPack"/>).</summary>
     RgbaInterface,
 }
 

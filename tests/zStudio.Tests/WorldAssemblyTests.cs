@@ -623,25 +623,26 @@ public sealed class WorldAssemblyTests
         var narrow = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/gamez.zbd"], overwrite: true, token: Token, target: ExportTarget.V1);
         Assert.Equal(15u, FormatRegistry.Probe(Path.Combine(destination, "m1", "gamez.zbd")).Version);
         Assert.Contains(narrow.Notes, n => n.StartsWith("m1/anim.zbd is not being replaced", StringComparison.Ordinal));
-        // v1 builds the 16-bit packs without the 32-bit ones; v2 the Direct3D and 32-bit packs without the software ones.
+        // Both targets build 16- and 32-bit packs, with separate 32-bit mission filenames.
         static bool Software(SourceExportResult o) => Path.GetFileName(o.Path).StartsWith("texture", StringComparison.Ordinal);
         var v1 = await SourceBuilder.CheckAsync(fixture.Project, token: Token, target: ExportTarget.V1);
         var v2 = await SourceBuilder.CheckAsync(fixture.Project, token: Token, target: ExportTarget.V2);
         Assert.Equal((0, 0), (v1.Failed, v2.Failed));
-        Assert.Contains(v1.Outputs, Software); Assert.DoesNotContain(v1.Outputs, o => o.Family is "rgbatextures" or "rgbaimages");
+        Assert.DoesNotContain(v1.Outputs, Software); Assert.Contains(v1.Outputs, o => o.Path == "m1/rgbtexture8.zbd");
         Assert.DoesNotContain(v2.Outputs, Software); Assert.Contains(v2.Outputs, o => o.Family == "rgbatextures");
         Assert.Equal(v1.Outputs.Where(o => o.Family == "textures" && !Software(o)).Select(o => o.Path), v2.Outputs.Where(o => o.Family == "textures").Select(o => o.Path));
         var refused = await Assert.ThrowsAsync<InvalidDataException>(() => SourceBuilder.CheckAsync(fixture.Project, ["m1/rgbatexture64.zbd"], token: Token, target: ExportTarget.V1));
         Assert.Contains("only target v2", refused.Message);
         // A v2 export notes no software pack left in its destination: reRECOIL v2 never draws one.
         string mixed = Path.Combine(fixture.Root, "mixed");
-        await SourceBuilder.ExportAsync(fixture.Project, mixed, ["m1/texture2.zbd"], token: Token, target: ExportTarget.V1);
+        Directory.CreateDirectory(Path.Combine(mixed, "m1"));
+        File.WriteAllBytes(Path.Combine(mixed, "m1", "texture2.zbd"), [1]);
         var quiet = await SourceBuilder.ExportAsync(fixture.Project, mixed, ["m1/rtexture2.zbd"], token: Token, target: ExportTarget.V2);
         Assert.DoesNotContain(quiet.Notes, n => n.Contains("texture2.zbd is not being replaced", StringComparison.Ordinal) && !n.Contains("rtexture2", StringComparison.Ordinal));
         // The version-200 note comes before the pack notes: results show only the first notes.
         await SourceBuilder.ExportAsync(fixture.Project, mixed, ["m1/anim.zbd"], token: Token, target: ExportTarget.V2);
         var first = await SourceBuilder.ExportAsync(fixture.Project, mixed, ["m1/gamez.zbd", "m1/rtexture4.zbd"], token: Token, target: ExportTarget.V1);
-        Assert.Contains(first.Notes, n => n.StartsWith("m1/texture2.zbd is not being replaced", StringComparison.Ordinal));
+        Assert.Contains(first.Notes, n => n.StartsWith("m1/rtexture2.zbd is not being replaced", StringComparison.Ordinal));
         Assert.StartsWith("m1/anim.zbd is not being replaced", first.Notes[0], StringComparison.Ordinal);
     }
 }

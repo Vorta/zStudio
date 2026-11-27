@@ -133,7 +133,7 @@ public sealed class SourceProjectSafetyTests
         Assert.True(Junction(Path.Combine(fixture.Project, "data", "m2"), outside));
         Assert.Throws<IOException>(() => SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken));
         Directory.Delete(Path.Combine(fixture.Project, "data", "m2"));
-        Assert.Equal(6, SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken).Count);
+        Assert.Equal(4, SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken).Count);
     }
 
     private static bool Junction(string link, string target)
@@ -148,8 +148,8 @@ public sealed class SourceProjectSafetyTests
         using var fixture = new SourceFixture();
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         string wave = Path.Combine(fixture.Project, "data", "common", "sounds", "b.wav"), exported = Path.Combine(fixture.Root, "zbd");
-        // The high-quality bank reads b.wav first; touching it before the medium bank is built makes the export incoherent.
-        var progress = new OnReport(p => { if (p.Item == "soundsm.zbd") File.SetLastWriteTimeUtc(wave, File.GetLastWriteTimeUtc(wave).AddMinutes(1)); });
+        // Changing a source after its bank has been built must abort publication.
+        var progress = new OnReport(p => { if (p.Item == "Checking lookups by name") File.SetLastWriteTimeUtc(wave, File.GetLastWriteTimeUtc(wave).AddMinutes(1)); });
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => SourceBuilder.ExportAsync(fixture.Project, exported, progress: progress, token: Token));
         Assert.Contains("changed while exporting", error.Message);
         Assert.Empty(Directory.EnumerateFileSystemEntries(exported));

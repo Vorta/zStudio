@@ -9,10 +9,9 @@ namespace zStudio.Tests;
 public sealed class SourceProjectTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
-    private static readonly string[] AllOutputs = ["zrdr.zbd", "interp.zbd", "soundsh.zbd", "soundsm.zbd", "soundsl.zbd", "m1/zrdr.zbd"];
+    private static readonly string[] AllOutputs = ["zrdr.zbd", "interp.zbd", "soundsh.zbd", "m1/zrdr.zbd"];
     private static AssetDocument Open(string path) => FormatRegistry.Default.OpenBytes(path, File.ReadAllBytes(path), token: Token);
     private static byte[] Member(AssetDocument doc, string name) { var asset = doc.Assets.Single(a => a.Name == name); return doc.Slice(asset.Offset, asset.Length).ToArray(); }
-    private static WaveFormat Format(byte[] wave) => WaveConverter.Format(wave);
 
     [Fact]
     public void OldMapSidecarsAndFlattenedBlenderUpdatesRefuseWithoutWriting()
@@ -106,7 +105,7 @@ public sealed class SourceProjectTests
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         string exported = Path.Combine(fixture.Root, "zbd");
         var report = await SourceBuilder.ExportAsync(fixture.Project, exported, token: Token);
-        Assert.Equal(6, report.Built); Assert.Equal(0, report.Failed);
+        Assert.Equal(4, report.Built); Assert.Equal(0, report.Failed);
         Assert.Equal(AllOutputs.Order(), Directory.GetFiles(exported, "*", SearchOption.AllDirectories).Select(f => SourceProject.Relative(exported, f)).Order());
 
         var mission = Open(Path.Combine(exported, "m1", "zrdr.zbd"));
@@ -123,14 +122,9 @@ public sealed class SourceProjectTests
         Assert.Equal(["mkdir", "%ZBD_DIR%", ""], scripts.Entries[1].Instructions[1].Tokens);
         Assert.Equal(912_000_000u, scripts.Entries[1].FileTime);
 
-        // Lower banks are converted from the best-quality source to the formats sounds.zrd declares.
-        var high = Open(Path.Combine(exported, "soundsh.zbd")); var medium = Open(Path.Combine(exported, "soundsm.zbd")); var low = Open(Path.Combine(exported, "soundsl.zbd"));
+        var high = Open(Path.Combine(exported, "soundsh.zbd"));
         Assert.Equal(fixture.WaveA, Member(high, "a.wav"));
-        Assert.Equal(SourceFixture.Medium, Format(Member(medium, "a.wav")));
-        Assert.Equal(SourceFixture.Low, Format(Member(low, "a.wav")));
-        Assert.Equal(500u, WaveDecoder.Read(Member(low, "a.wav"), Token).Cues.Single().SampleOffset);
-        // A declaration is a ceiling: b.wav is already below every declared format and is never raised.
-        Assert.All(new[] { high, medium, low }, bank => Assert.Equal(fixture.WaveB, Member(bank, "b.wav")));
+        Assert.Equal(fixture.WaveB, Member(high, "b.wav"));
     }
 
     [Fact]
@@ -177,7 +171,7 @@ public sealed class SourceProjectTests
         File.WriteAllText(Path.Combine(fixture.Project, "data", "m1", "zrdr", "ai.zrd"), "GRAVITY ( -1.0");
         var check = await SourceBuilder.CheckAsync(fixture.Project, token: Token);
         Assert.Null(check.Destination);
-        Assert.Equal(5, check.Built);
+        Assert.Equal(3, check.Built);
         var failed = Assert.Single(check.Outputs, o => o.Status == "failed");
         Assert.Equal("m1/zrdr.zbd", failed.Path); Assert.Contains("data/m1/zrdr/ai.zrd", failed.Error);
         string exported = Path.Combine(fixture.Root, "zbd");
@@ -204,10 +198,9 @@ public sealed class SourceProjectTests
         await SourceExtractor.ExtractAsync(fixture.Corpus, fixture.Project, token: Token);
         byte[] extra = SourceFixture.Tone(new(44100, 16, 2), 441, null);
         File.WriteAllBytes(Path.Combine(fixture.Project, "data", "common", "sounds", "c.wav"), extra);
-        var report = await SourceBuilder.ExportAsync(fixture.Project, Path.Combine(fixture.Root, "zbd"), ["soundsh.zbd", "soundsl.zbd"], token: Token);
+        var report = await SourceBuilder.ExportAsync(fixture.Project, Path.Combine(fixture.Root, "zbd"), ["soundsh.zbd"], token: Token);
         Assert.Contains(report.Outputs[0].Warnings, w => w.Contains("c.wav"));
-        Assert.Empty(report.Outputs[1].Warnings);
-        Assert.Equal(extra, Member(Open(Path.Combine(fixture.Root, "zbd", "soundsl.zbd")), "c.wav"));
+        Assert.Equal(extra, Member(Open(Path.Combine(fixture.Root, "zbd", "soundsh.zbd")), "c.wav"));
         // Sounds are found by name, so a second a.wav in a subfolder is refused.
         Directory.CreateDirectory(Path.Combine(fixture.Project, "data", "common", "sounds", "extra"));
         File.WriteAllBytes(Path.Combine(fixture.Project, "data", "common", "sounds", "extra", "A.wav"), fixture.WaveB);
@@ -216,7 +209,7 @@ public sealed class SourceProjectTests
         Directory.Delete(Path.Combine(fixture.Project, "data", "common", "sounds", "extra"), true);
         // A sound that cannot be converted is reported with its source.
         File.WriteAllBytes(Path.Combine(fixture.Project, "data", "common", "sounds", "a.wav"), [1, 2, 3]);
-        var failed = (await SourceBuilder.CheckAsync(fixture.Project, ["soundsm.zbd"], token: Token)).Outputs.Single();
+        var failed = (await SourceBuilder.CheckAsync(fixture.Project, ["soundsh.zbd"], token: Token)).Outputs.Single();
         Assert.Equal("failed", failed.Status); Assert.Contains("data/common/sounds/a.wav", failed.Error);
     }
 
@@ -286,10 +279,10 @@ public sealed class SourceProjectTests
         File.Delete(fixture.Path("data/m2/textures/bft/camo.png"));
         fixture.Write("data/common/paint/paint.png", image);
         string exported = Path.Combine(fixture.Root, "zbd");
-        await SourceBuilder.ExportAsync(fixture.Project, exported, ["m2/gamez.zbd", "m2/rtexture16.zbd", "m2/texture2.zbd"], token: Token);
+        await SourceBuilder.ExportAsync(fixture.Project, exported, ["m2/gamez.zbd", "m2/rtexture16.zbd", "m2/rgbtexture8.zbd"], token: Token);
         var world = zStudio.Core.Worlds.GameZWorldReader.FromDocument(Open(Path.Combine(exported, "m2", "gamez.zbd")), Token);
         Assert.Contains(world.Textures, t => t.Name == "paint"); Assert.DoesNotContain(world.Textures, t => t.Name == "camo");
-        foreach (string pack in new[] { "rtexture16.zbd", "texture2.zbd" })
+        foreach (string pack in new[] { "rtexture16.zbd", "rgbtexture8.zbd" })
         {
             var doc = Open(Path.Combine(exported, "m2", pack));
             Assert.Equal(["paint", "rock"], doc.Assets.Select(a => a.Name).Order());

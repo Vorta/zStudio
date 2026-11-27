@@ -7,14 +7,14 @@ namespace zStudio.Core.Formats;
 /// <summary>What a 32-bit pack holds (its header's kind word).</summary>
 public enum RgbaPackKind : uint
 {
-    /// <summary><c>rgbatexture&lt;N&gt;.zbd</c>: a mission's textures, tiered by texture memory.</summary>
+    /// <summary>A mission's textures, tiered by texture memory.</summary>
     MissionTextures = 1,
     /// <summary><c>rgbaimage.zbd</c>: the interface images, at their authored size.</summary>
     InterfaceImages = 2,
 }
 
 /// <summary>
-/// The 32-bit texture and image packs zStudio writes for reRECOIL v2 beside the 16-bit packs (specification:
+/// The 32-bit texture and image packs zStudio writes for reRECOIL v1 and v2 beside the 16-bit packs (specification:
 /// docs/rgba-packs.md). Little-endian throughout, without padding: a 24-byte header (magic <c>RCLRGBA</c> and NUL, version,
 /// kind, budget in MB, record count), a record table (name length, Latin-1 name, width, height, addressing word, data offset
 /// and size), then each record's RGBA8 pixels, rows top to bottom, in record order, the file ending at the last pixel. The

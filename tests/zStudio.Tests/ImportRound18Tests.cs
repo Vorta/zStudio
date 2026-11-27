@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using zStudio.Core;
 using zStudio.Core.Formats;
 using zStudio.Core.Gltf;
 using zStudio.Core.Sources;
@@ -119,7 +120,7 @@ public sealed class ImportRound18Tests
     [InlineData("WriteTextureSetMap rock.png")]
     [InlineData("WriteTextureSetMapExtra rock.mask.png fire1")]
     [InlineData("WriteTextureSetMap %mask% fire1")]
-    public async Task DamageMaskUsesTheFirstArgumentAndStaysUnpaletted(string command)
+    public void DamageMaskUsesTheFirstArgumentAndStaysUnpaletted(string command)
     {
         using var fixture = new SourceWorldFixture();
         // Software packs keep direct colour as the shipped ones do by rule: damage masks and the horizon's sky; a vehicle
@@ -136,15 +137,23 @@ public sealed class ImportRound18Tests
         fixture.Write("gamegen/m1.gs", world.Replace("Quit", "set enabled TRUE\nset leak TRUE\nset mask rock.png\nset maskScript support/masks.gw\nsource %maskScript%\nQuit\nWriteTextureSetMap fire1.png", StringComparison.Ordinal));
         fixture.Write("gamegen/m1_zbd.gs", "ifdef leak\nWriteTextureSetMap fire1.png\nendif\nset runtimeMask runtime.png\nsource support/runtime-masks.gw\n");
         fixture.Write("gamegen/support/runtime-masks.gw", "WriteTextureSetMap %runtimeMask% fire1\n");
-        string destination = Path.Combine(fixture.Root, "export");
-        await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/texture2.zbd", "m2/texture2.zbd"], token: Token);
-        var pack = FormatRegistry.Default.OpenBytes("texture2.zbd", File.ReadAllBytes(Path.Combine(destination, "m1/texture2.zbd")), token: Token);
+        // Reconstruction still understands the original software palette rules.
+        var snapshot = new SourceBuilder.Snapshot(fixture.Project);
+        var plan = SourceBuilder.Plan(fixture.Project, token: Token);
+        var variant = TexturePackVariant.FromFileName("texture2.zbd")!;
+        AssetDocument Software(string mission)
+        {
+            var original = plan.Single(p => p.Path == mission + "/rtexture2.zbd");
+            var output = original with { Path = mission + "/texture2.zbd", Pack = variant };
+            return FormatRegistry.Default.OpenBytes(output.Path, SourceBuilder.Build(fixture.Project, output, snapshot, Token).Bytes, token: Token);
+        }
+        var pack = Software("m1");
         var mask = Assert.Single(pack.Assets, a => a.Name == "rock");
         Assert.Contains("RGB565", mask.Summary);
         Assert.Contains("RGB565", Assert.Single(pack.Assets, a => a.Name == "runtime").Summary);
         Assert.Contains("Paletted", Assert.Single(pack.Assets, a => a.Name == "fire1").Summary);
         Assert.Contains("RGB565", Assert.Single(pack.Assets, a => a.Name == "sky").Summary);
-        var other = FormatRegistry.Default.OpenBytes("texture2.zbd", File.ReadAllBytes(Path.Combine(destination, "m2/texture2.zbd")), token: Token);
+        var other = Software("m2");
         Assert.Contains("Paletted", Assert.Single(other.Assets, a => a.Name == "rock").Summary);
         Assert.Contains("Paletted", Assert.Single(other.Assets, a => a.Name == "camo").Summary);
     }

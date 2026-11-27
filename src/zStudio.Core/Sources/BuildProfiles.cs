@@ -19,7 +19,7 @@ public sealed record BuildProfilePack(string File, long? BudgetBytes, int Maximu
 
 /// <summary>
 /// The 16-bit texture packs the plan has in every mission (owner decision, 2026-10-30: one pack set), and the 32-bit packs
-/// beside them for reRECOIL v2 (<see cref="RgbaTiers"/>, <see cref="RgbaImages"/>). An export for one target builds the packs
+/// beside them for reRECOIL v1 and v2 (<see cref="RgbaTiers"/>, <see cref="RgbaImages"/>). An export for one target builds the packs
 /// of that target (<see cref="ExportTargets.Builds"/>).
 /// </summary>
 public static class BuildProfiles
@@ -32,17 +32,14 @@ public static class BuildProfiles
     /// </summary>
     public const int AutomaticMegabytes = 256;
     /// <summary>
-    /// Every pack a mission shipped with (rtexture2 and rtexture4 at 256 texels for 2 and 4 MB cards, texture2, texture4,
-    /// texture6 and texture8 for the software renderer), at the shipped budgets and sides, plus larger tiers for modern
-    /// cards: the game opens rtexture&lt;its reported texture memory in MB&gt;, counting down, so rtexture8 and rtexture16
-    /// give every texture at up to 1024 texels, the automatic pack holds them at full size once they need more, and
-    /// texturemax keeps them at full size for the software renderer. The larger tiers are not yet measured in the game.
+    /// The 16-bit Direct3D packs for both versions. The 2 and 4 MiB tiers cap the side at 256 texels. The larger tiers
+    /// allow 1024 texels, with an automatic pack when the fixed budgets cannot hold all the textures.
     /// </summary>
     public static IReadOnlyList<BuildProfilePack> TexturePacks { get; } =
     [
-        new("rtexture2.zbd", 2 * MiB, 256), new("rtexture4.zbd", 4 * MiB, 256), new("texture2.zbd", 2 * MiB, 1024), new("texture4.zbd", 4 * MiB, 1024),
-        new("texture6.zbd", 6 * MiB, 1024), new("rtexture8.zbd", 8 * MiB, 1024), new("rtexture16.zbd", 16 * MiB, 1024),
-        new(BuildProfilePack.AutomaticFile, AutomaticMegabytes * MiB, 1024), new("texture8.zbd", 8 * MiB, 1024), new("texturemax.zbd", null, 1024),
+        new("rtexture2.zbd", 2 * MiB, 256), new("rtexture4.zbd", 4 * MiB, 256),
+        new("rtexture8.zbd", 8 * MiB, 1024), new("rtexture16.zbd", 16 * MiB, 1024),
+        new(BuildProfilePack.AutomaticFile, AutomaticMegabytes * MiB, 1024),
     ];
 
     /// <summary>
@@ -66,72 +63,62 @@ public static class BuildProfiles
         return new($"rtexture{megabytes}.zbd", TexturePackKind.Hardware, megabytes * MiB, automatic.MaximumDimension);
     }
 
-    /// <summary>The smallest 32-bit tier, in MB: reRECOIL v2 has far more graphics memory than the 16-bit tiers serve.</summary>
-    public const int RgbaSmallestMegabytes = 64;
-    /// <summary>The 32-bit interface image pack, written wherever image.zbd is.</summary>
+    /// <summary>The common interface pack retains every PNG's authored dimensions and four color channels.</summary>
     public const string RgbaImageFile = "rgbaimage.zbd";
-    private const string RgbaTexturePrefix = "rgbatexture";
-    /// <summary>The 32-bit texture pack of the tier of <paramref name="megabytes"/> MB.</summary>
-    public static string RgbaTextureFile(long megabytes) => $"{RgbaTexturePrefix}{megabytes}.zbd";
-    /// <summary>The interface image pack's variant: every image at its authored size, no budget.</summary>
     public static TexturePackVariant RgbaImages { get; } = new(RgbaImageFile, TexturePackKind.RgbaInterface, null, RgbaPack.MaximumSide);
 
-    /// <summary>
-    /// The 32-bit texture packs of a mission whose textures take <paramref name="memory"/> bytes at their authored sizes, four
-    /// bytes a texel (<see cref="RgbaPack.TexelBytes"/>). The tiers are powers of two from <see cref="RgbaSmallestMegabytes"/>
-    /// MB, each <c>rgbatexture&lt;N&gt;.zbd</c> with a budget of N MiB of texels; reRECOIL v2 opens the largest N at or below
-    /// its texture memory. The last is the full-size tier, the smallest N that holds every texture at its authored size; the
-    /// others are every smaller tier, each of which reduces textures to fit its budget (see <see cref="RgbaPackBuilder.Fit"/>).
-    /// No smaller tier is an identical copy: its budget is below what the textures need, so it reduces at least one of them,
-    /// and two smaller tiers differ, since halving one texture of at most 4096 × 4096 texels (64 MiB) never takes the
-    /// textures from above one tier's budget to within the next smaller one's.
-    /// </summary>
-    public static IReadOnlyList<(TexturePackVariant Pack, bool FullSize)> RgbaTiers(long memory)
+    /// <summary>Minimum budget in MiB of the v2 RGBA pack family.</summary>
+    public const int RgbaSmallestMegabytes = 64;
+    /// <summary>Name a 32-bit mission archive under its target's memory budget convention.</summary>
+    public static string RgbaTextureFile(long megabytes, ExportTarget target = ExportTarget.V2) => $"{TexturePrefix(target)}{megabytes}.zbd";
+
+    private static string TexturePrefix(ExportTarget target) => target switch
     {
-        long full = RgbaSmallestMegabytes;
-        while (full * MiB < memory && full < 1L << 31) full *= 2;
+        ExportTarget.V1 => "rgbtexture",
+        ExportTarget.V2 => "rgbatexture",
+        _ => throw new ArgumentOutOfRangeException(nameof(target)),
+    };
+
+    /// <summary>Generate the target's tiers through the smallest budget holding the authored RGBA pixels.
+    /// V1 starts at its lowest selectable budget, 8 MiB. V2 starts at 64 MiB.</summary>
+    public static IReadOnlyList<(TexturePackVariant Pack, bool FullSize)> RgbaTiers(long memory, ExportTarget target = ExportTarget.V2)
+    {
         List<(TexturePackVariant, bool)> tiers = [];
-        for (long megabytes = RgbaSmallestMegabytes; megabytes < full; megabytes *= 2) tiers.Add((RgbaVariant(megabytes), false));
-        tiers.Add((RgbaVariant(full), true));
-        return tiers;
+        for (long megabytes = target == ExportTarget.V1 ? 8 : RgbaSmallestMegabytes; ; megabytes *= 2)
+        {
+            bool full = megabytes * MiB >= memory || megabytes == 1L << 31;
+            tiers.Add((new(RgbaTextureFile(megabytes, target), TexturePackKind.Rgba, megabytes * MiB, RgbaPack.MaximumSide), full));
+            if (full) return tiers;
+        }
     }
-    private static TexturePackVariant RgbaVariant(long megabytes) => new(RgbaTextureFile(megabytes), TexturePackKind.Rgba, megabytes * MiB, RgbaPack.MaximumSide);
-    /// <summary>N of a file named <c>rgbatexture&lt;N&gt;.zbd</c> (ignoring case; N decimal, 1–4,294,967,295, without leading zeros), else null.</summary>
-    public static long? RgbaTextureMegabytes(string fileName)
+
+    /// <summary>Parse a target's decimal 32-bit texture budget. With no target accept both games' filenames.</summary>
+    public static long? RgbaTextureMegabytes(string fileName, ExportTarget? target = null)
     {
         string name = Path.GetFileName(fileName);
-        if (!name.StartsWith(RgbaTexturePrefix, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".zbd", StringComparison.OrdinalIgnoreCase)) return null;
-        var digits = name.AsSpan(RgbaTexturePrefix.Length, name.Length - RgbaTexturePrefix.Length - 4);
+        if (target == ExportTarget.Mw3 || !name.EndsWith(".zbd", StringComparison.OrdinalIgnoreCase)) return null;
+        string prefix = target == null && name.StartsWith("rgbtexture", StringComparison.OrdinalIgnoreCase)
+            ? "rgbtexture" : TexturePrefix(target ?? ExportTarget.V2);
+        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var digits = name.AsSpan(prefix.Length, name.Length - prefix.Length - 4);
         return digits.Length is >= 1 and <= 10 && digits[0] != '0' && digits.IndexOfAnyExceptInRange('0', '9') < 0
             && long.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) is var megabytes and <= uint.MaxValue ? megabytes : null;
     }
 
     /// <summary>
-    /// Texture packs a destination mission folder holds that the export does not build (<paramref name="built"/>: the pack
-    /// files it plans for the mission): the game opens the largest rtexture&lt;N&gt; at or below its texture memory, so a
-    /// stale pack of any size, such as an automatic pack of an earlier export, can be chosen instead of the exported ones;
-    /// the software renderer opens texture&lt;N&gt; or texturemax by its option, so a stale one of those can be too. With
-    /// <paramref name="rgba"/>, the 32-bit packs instead: reRECOIL v2 opens the largest rgbatexture&lt;N&gt; at or below its
-    /// texture memory likewise. Every entry of the folder counts towards <paramref name="maximumEntries"/>
-    /// (<see cref="SourceProject.MaximumScannedEntries"/>; beyond that the listing is refused with <see cref="IOException"/>),
-    /// and <paramref name="token"/> is observed at each.
+    /// List leftover packs that can shadow this export for the game's selected texture depth.
     /// </summary>
     public static IReadOnlyList<string> ShadowingPacks(string destination, string mission, IReadOnlyCollection<string> built, CancellationToken token = default, bool rgba = false)
         => ShadowingPacks(destination, mission, built, SourceProject.MaximumScannedEntries, token, rgba: rgba);
     internal static IReadOnlyList<string> ShadowingPacks(string destination, string mission, IReadOnlyCollection<string> built, int maximumEntries, CancellationToken token,
-        InventoryBudget? inventory = null, bool rgba = false)
-        // Software packs too: the software renderer opens texture<N> or texturemax by its option, whatever the export built.
+        InventoryBudget? inventory = null, bool rgba = false, ExportTarget? target = null)
         => Packs(destination, mission, built, maximumEntries, token, inventory,
-            f => rgba ? RgbaTextureMegabytes(f) != null : TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware or TexturePackKind.Software });
+            f => rgba ? RgbaTextureMegabytes(f, target) != null : TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware });
 
-    /// <summary>
-    /// The rtexture&lt;N&gt; and rgbatexture&lt;N&gt; packs a destination mission folder holds that <paramref name="built"/> does not
-    /// name, from one listing of the folder bounded as <see cref="ShadowingPacks(string, string, IReadOnlyCollection{string}, CancellationToken, bool)"/>
-    /// bounds it: the packs either game opens by its texture memory.
-    /// </summary>
-    public static IReadOnlyList<string> LeftPacks(string destination, string mission, IReadOnlyCollection<string> built, CancellationToken token)
+    /// <summary>List the unselected 16- and 32-bit mission packs from one bounded destination scan.</summary>
+    public static IReadOnlyList<string> LeftPacks(string destination, string mission, IReadOnlyCollection<string> built, CancellationToken token, ExportTarget? target = null)
         => Packs(destination, mission, built, SourceProject.MaximumScannedEntries, token, null,
-            f => RgbaTextureMegabytes(f) != null || TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware });
+            f => TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware } || RgbaTextureMegabytes(f, target) != null);
 
     private static IReadOnlyList<string> Packs(string destination, string mission, IReadOnlyCollection<string> built, int maximumEntries, CancellationToken token,
         InventoryBudget? inventory, Func<string, bool> pack)

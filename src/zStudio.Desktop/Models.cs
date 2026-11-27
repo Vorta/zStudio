@@ -322,7 +322,7 @@ public sealed class StudioSettings
     internal const int MaximumExportChoices = 4096;
     private string exportTarget = "v1";
     /// <summary>
-    /// The game the Export ZBD files window opens on, as MCP names it: <c>v1</c> (Recoil and reRECOIL v1, the default) or
+    /// The game the Export ZBD files window opens on, as MCP names it: <c>v1</c> (reRECOIL v1, the default) or
     /// <c>v2</c> (reRECOIL v2). Each target keeps its own choices and destination below (design/export-target-v1-v2.md §5).
     /// </summary>
     public string ExportTarget
@@ -370,12 +370,16 @@ public sealed class StudioSettings
     private List<string> exportUncheckedOutputsMw3 = [];
     public List<string> ExportUncheckedOutputsMw3 { get => exportUncheckedOutputsMw3; set => exportUncheckedOutputsMw3 = Choices(value); }
     private static string? Folder(string? value) => SourceExportDestination.Clean(value) is { Length: <= MaximumExportDestination } folder ? folder : null;
-    /// <summary>
-    /// Whether every 32-bit file of the Export ZBD files window's target v2 was clear when its choices were last remembered: new
-    /// 32-bit files then start clear too (design/export-zbd-files-rgba.md §6). Set and cleared only by
-    /// <see cref="SourceExportSelection.Apply"/> (when the window or MCP remembers v2's choices). Target v1 has no 32-bit file.
-    /// </summary>
+    /// <summary>New true-color files start clear when the player last cleared the whole v1 pack group.</summary>
+    public bool ExportRgbaClearedV1 { get; set; }
+    /// <summary>The same group choice for v2, independent of v1.</summary>
     public bool ExportRgbaClearedV2 { get; set; }
+    internal bool NewRgbaFilesCleared(zStudio.Core.Sources.ExportTarget target) => target switch
+    {
+        zStudio.Core.Sources.ExportTarget.V1 => ExportRgbaClearedV1,
+        zStudio.Core.Sources.ExportTarget.V2 => ExportRgbaClearedV2,
+        _ => false,
+    };
     /// <summary>A target's cleared outputs (<see cref="ExportUncheckedOutputs"/> or <see cref="ExportUncheckedOutputsV2"/>).</summary>
     internal List<string> ExportUnchecked(zStudio.Core.Sources.ExportTarget target) => target == zStudio.Core.Sources.ExportTarget.Mw3 ? ExportUncheckedOutputsMw3 : target == zStudio.Core.Sources.ExportTarget.V2 ? ExportUncheckedOutputsV2 : ExportUncheckedOutputs;
     internal void SetExportUnchecked(zStudio.Core.Sources.ExportTarget target, List<string> value) { if (target == zStudio.Core.Sources.ExportTarget.Mw3) ExportUncheckedOutputsMw3 = value; else if (target == zStudio.Core.Sources.ExportTarget.V2) ExportUncheckedOutputsV2 = value; else ExportUncheckedOutputs = value; }

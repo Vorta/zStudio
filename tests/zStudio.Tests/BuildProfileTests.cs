@@ -15,11 +15,7 @@ public sealed class BuildProfileTests
     public void ExportsBuildTheShippedPacksAndLargerTiersInEveryMission()
     {
         var packs = BuildProfiles.TexturePacks;
-        Assert.Equal(["rtexture2.zbd", "rtexture4.zbd", "texture2.zbd", "texture4.zbd", "texture6.zbd", "rtexture8.zbd", "rtexture16.zbd", "rtexture*.zbd", "texture8.zbd", "texturemax.zbd"], packs.Select(p => p.File));
-        // Every pack a mission shipped with, at its shipped budget and largest side: rtexture2 and rtexture4 at 256 texels,
-        // texture2, texture4, texture6 and texture8 at 1024 (texture6 and texture8 shipped only in some missions).
-        foreach (var (file, megabytes, side) in new[] { ("rtexture2.zbd", 2, 256), ("rtexture4.zbd", 4, 256), ("texture2.zbd", 2, 1024), ("texture4.zbd", 4, 1024), ("texture6.zbd", 6, 1024), ("texture8.zbd", 8, 1024) })
-            Assert.Contains(new BuildProfilePack(file, (long)megabytes << 20, side), packs);
+        Assert.Equal(["rtexture2.zbd", "rtexture4.zbd", "rtexture8.zbd", "rtexture16.zbd", "rtexture*.zbd"], packs.Select(p => p.File));
         foreach (var pack in packs.Where(p => !p.Automatic))
             Assert.Equal(TexturePackVariant.FromFileName(pack.File), pack.Variant);
         // The automatic pack is a Direct3D pack whose budget is the largest pack it makes.
@@ -83,7 +79,7 @@ public sealed class BuildProfileTests
         var automatic = Assert.Single(plan, p => p.Path == "m1/rtexture32.zbd");
         Assert.Equal((32L << 20, true), (automatic.Pack!.BudgetBytes!.Value, automatic.Automatic));
         Assert.Equal(["m2/rtexture2.zbd", "m2/rtexture4.zbd", "m2/rtexture8.zbd", "m2/rtexture16.zbd"], plan.Where(p => p.Path.StartsWith("m2/rtexture", StringComparison.Ordinal)).Select(p => p.Path));
-        // Every mission gets the same packs, texture6 and texture8 included.
+        // Every mission gets the same fixed Direct3D packs.
         Assert.Equal(plan.Where(p => p.Path.StartsWith("m2/", StringComparison.Ordinal) && p.Family == "textures").Select(p => p.Path[3..]),
             plan.Where(p => p.Path.StartsWith("m1/", StringComparison.Ordinal) && p.Family == "textures" && !p.Automatic).Select(p => p.Path[3..]));
 
@@ -134,15 +130,19 @@ public sealed class BuildProfileTests
         await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "rtexture2.zbd"), [1], Token);
         var again = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture4.zbd"], overwrite: true, token: Token);
         Assert.Contains(again.Notes, n => n.StartsWith("m1/rtexture2.zbd", StringComparison.Ordinal));
-        // So can a software pack the export does not write: the software renderer opens it by its option.
+        // Leftover software packs do not compete with either Direct3D depth.
         await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "texture8.zbd"), [1], Token);
         var software = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture4.zbd"], overwrite: true, token: Token);
-        Assert.Contains(software.Notes, n => n.StartsWith("m1/texture8.zbd", StringComparison.Ordinal));
+        Assert.DoesNotContain(software.Notes, n => n.StartsWith("m1/texture8.zbd", StringComparison.Ordinal));
         Assert.DoesNotContain(software.Notes, n => n.StartsWith("m1/rtexture4.zbd", StringComparison.Ordinal));
         // So can a 32-bit tier an earlier export left: reRECOIL opens the largest rgbatexture<N> its texture memory allows.
         await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "rgbatexture128.zbd"), [1], Token);
         var rgba = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rgbatexture64.zbd"], token: Token, target: ExportTarget.V2);
         Assert.Contains(rgba.Notes, n => n.StartsWith("m1/rgbatexture128.zbd", StringComparison.Ordinal));
         Assert.DoesNotContain(rgba.Notes, n => n.StartsWith("m1/rgbatexture64.zbd", StringComparison.Ordinal));
+        await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "rgbtexture16.zbd"), [1], Token);
+        var v1 = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rgbtexture8.zbd"], token: Token);
+        Assert.DoesNotContain(v1.Notes, n => n.StartsWith("m1/rgbatexture", StringComparison.Ordinal));
+        Assert.Contains(v1.Notes, n => n.StartsWith("m1/rgbtexture16.zbd", StringComparison.Ordinal));
     }
 }

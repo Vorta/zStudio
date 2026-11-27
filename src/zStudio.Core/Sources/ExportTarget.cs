@@ -12,9 +12,8 @@ namespace zStudio.Core.Sources;
 public enum ExportTarget
 {
     /// <summary>
-    /// Recoil 1.x and reRECOIL v1: world version 15 and animation format 28, the 16-bit packs (Direct3D and software) and
-    /// the three sound banks; no 32-bit packs, which neither reads. A resource archive holding an AI network past version
-    /// 105's limits is refused.
+    /// reRECOIL v1: version-15 worlds, format-28 animations, 16- and 32-bit Direct3D packs and the high-quality sound bank.
+    /// A resource archive holding an AI network past version 105's limits is refused.
     /// </summary>
     V1,
     /// <summary>
@@ -45,30 +44,19 @@ public static class ExportTargets
     /// <summary>The target a <see cref="Name"/> names, or null for another text.</summary>
     public static ExportTarget? Parse(string? name) => name switch { "v1" => ExportTarget.V1, "v2" => ExportTarget.V2, "mw3" => ExportTarget.Mw3, _ => null };
 
-    /// <summary>The medium- and low-quality sound banks, which only Recoil and reRECOIL v1 read.</summary>
-    private static bool LowerSoundBank(SourceOutputPlan output) =>
-        output.Family == "sounds" && (output.Path.Equals("soundsm.zbd", StringComparison.OrdinalIgnoreCase) || output.Path.Equals("soundsl.zbd", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>
-    /// Whether an export for <paramref name="target"/> builds <paramref name="output"/>: the software packs and the medium
-    /// and low sound banks only for v1, the 32-bit packs only for v2, every other output (the worlds and animations in the
-    /// target's formats) for both.
-    /// </summary>
-    public static bool Builds(this ExportTarget target, SourceOutputPlan output) => output.Game == GameVariant.MechWarrior3 ? target == ExportTarget.Mw3 : target != ExportTarget.Mw3 && output.Pack?.Kind switch
+    /// <summary>Match the project game and, for 32-bit mission textures, its target-specific budget tiers.</summary>
+    public static bool Builds(this ExportTarget target, SourceOutputPlan output)
     {
-        TexturePackKind.Rgba or TexturePackKind.RgbaInterface => target == ExportTarget.V2,
-        TexturePackKind.Software => target == ExportTarget.V1,
-        _ => !LowerSoundBank(output) || target == ExportTarget.V1,
-    };
+        if (output.Game == GameVariant.MechWarrior3 || target == ExportTarget.Mw3)
+            return output.Game == GameVariant.MechWarrior3 && target == ExportTarget.Mw3;
+        if (output.Pack is { Kind: TexturePackKind.Rgba } pack)
+            return BuildProfiles.RgbaTextureMegabytes(pack.FileName, target) != null;
+        return output.Pack?.Kind != TexturePackKind.Software && (output.Family != "sounds" || output.Path.Equals("soundsh.zbd", StringComparison.OrdinalIgnoreCase));
+    }
 
-    /// <summary>The targets that build <paramref name="output"/>, by name (<c>v1</c>, <c>v2</c>).</summary>
+    /// <summary>The targets that build this output, as named by MCP.</summary>
     public static string[] Targets(SourceOutputPlan output) => output.Game == GameVariant.MechWarrior3 ? ["mw3"] : [.. All.Where(t => t.Builds(output)).Select(t => t.Name())];
 
-    /// <summary>Why an export for <paramref name="target"/> does not build <paramref name="output"/> (see <see cref="Builds"/>), naming the target that does.</summary>
-    internal static string NotBuilt(this ExportTarget target, SourceOutputPlan output) => output.Pack?.Kind switch
-    {
-        TexturePackKind.Rgba or TexturePackKind.RgbaInterface => $"{output.Path} is a 32-bit pack, which only target v2 builds (reRECOIL v2).",
-        TexturePackKind.Software => $"{output.Path} is a software pack, which only target v1 builds (Recoil's software mode).",
-        _ => $"{output.Path} is a lower-quality sound bank, which only target v1 builds (reRECOIL v2 reads only soundsh.zbd).",
-    };
+    internal static string NotBuilt(this ExportTarget target, SourceOutputPlan output) =>
+        Targets(output) is [var owner] ? $"{output.Path} is a mission pack that only target {owner} builds." : $"{output.Path} is unavailable for target {target.Name()}.";
 }

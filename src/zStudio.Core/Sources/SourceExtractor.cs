@@ -12,6 +12,8 @@ public sealed record SourceReconstructionReport(string Project, int SourceFiles,
 /// <summary>Reconstruct the original source tree (data/, gamegen/) from the original shipped RECOIL data files.</summary>
 public static partial class SourceExtractor
 {
+    private static readonly string[] RetailSoundBanks = ["soundsh.zbd", "soundsm.zbd", "soundsl.zbd"];
+
     public const int MaximumFiles = 10_000;
     /// <summary>Total input bytes hashed by the initial consistency check, bounded before any file is read.</summary>
     public const long MaximumCheckedBytes = 4L * 1024 * 1024 * 1024;
@@ -396,7 +398,7 @@ public static partial class SourceExtractor
                     ReserveArchive(relative, bytes, retained, budget);
                     var members = ArchiveSources.Read(bytes);
                     bool waves = members.Count > 0 && members.All(m => IsWave(m.Payload.Span));
-                    if (waves && SourceBuilder.Banks.Contains(relative, StringComparer.OrdinalIgnoreCase)) { Retain(relative, bytes.LongLength + MemberCost * members.Count); soundBanks.Add((relative, members)); family = "sounds"; }
+                    if (waves && RetailSoundBanks.Contains(relative, StringComparer.OrdinalIgnoreCase)) { Retain(relative, bytes.LongLength + MemberCost * members.Count); soundBanks.Add((relative, members)); family = "sounds"; }
                     else if (waves) context.Notes.Add($"{relative}: an archive of sounds that is not one of the soundsh/m/l banks; it was not reconstructed.");
                     else
                     {

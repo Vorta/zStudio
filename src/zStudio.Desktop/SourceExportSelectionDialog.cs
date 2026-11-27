@@ -60,7 +60,7 @@ internal sealed class SourceExportWindowServices
 }
 
 /// <summary>
-/// Export → Export ZBD files…: the game the export is for (the Export for switch: Recoil and reRECOIL v1, or reRECOIL v2),
+/// Export → Export ZBD files…: the game the export is for (the Export for switch: reRECOIL v1, or reRECOIL v2),
 /// then the outputs of the project's exact plan that the game reads as a mission × file grid of checkboxes (that target's
 /// remembered choices), beside the target's pack boxes, the texture dithering and the target's destination. Export closes
 /// the window; the caller exports for the target every file (no outputs list) when all are selected, otherwise the checked
@@ -147,23 +147,18 @@ internal sealed partial class SourceExportSelectionDialog : Window
     private sealed record PackBox(SourceExportCheckBox Box, TextBlock Count, TextBlock Caption, ExportTarget[] Targets, Func<ExportTarget, string> Games, string Id, string Name,
         Func<SourceExportSelection, SourceExportSet> Set, Func<ExportTarget, string, string> Help, Func<ExportTarget, string> Tip);
     /// <summary>
-    /// The panel's pack boxes in the grid's section order (design/export-target-v1-v2.md §4.4): Direct3D (both targets; Alt+R,
-    /// since Alt+D is Texture dithering's), software (v1; Alt+S), 32-bit (v2; Alt+3). Only the shown target's boxes are in the window.
+    /// Direct3D pack groups and their target-specific captions and shortcuts.
     /// </summary>
     private readonly PackBox[] packs =
     [
-        new(new() { Content = "Di_rect3D packs", IsEnabled = false }, PackCount(), PackCaption(), [ExportTarget.V1, ExportTarget.V2, ExportTarget.Mw3],
-            t => t == ExportTarget.Mw3 ? "MechWarrior 3 1.2" : t == ExportTarget.V2 ? "Until v2's new renderer" : "Recoil and reRECOIL v1", "Direct3DPacks", "Direct3D packs", m => m.Direct3DPacks,
-            (t, size) => t == ExportTarget.Mw3 ? $"Native rtexture, rmechtex and rimage packs{size}; read by MechWarrior 3 1.2" : $"rtexture packs of every mission and image.zbd, the interface images{size}; " + (t == ExportTarget.V2 ? "reRECOIL v2 draws them until its new renderer (phase 7)" : "read by Recoil and reRECOIL v1"),
-            t => t == ExportTarget.V2
-                ? "Select or clear every Direct3D pack: rtexture packs of every mission and image.zbd, the interface images. reRECOIL v2 draws its textures and images from them until its new renderer (phase 7 of its plan); then it needs none of them (Alt+R)"
-                : "Select or clear every Direct3D pack: rtexture packs of every mission and image.zbd, the interface images; read by Recoil and reRECOIL v1 (Alt+R)"),
-        new(new() { Content = "_Software packs", IsEnabled = false }, PackCount(), PackCaption(), [ExportTarget.V1], _ => "Recoil's software mode only", "SoftwarePacks", "Software packs", m => m.SoftwarePacks,
-            (_, size) => $"texture packs of every mission{size}; read only by the original Recoil in software mode; reRECOIL has no software renderer",
-            _ => "Select or clear every software pack: texture packs of every mission; read only by the original Recoil in software mode; reRECOIL has no software renderer (Alt+S)"),
-        new(new() { Content = "_32-bit packs", IsEnabled = false }, PackCount(), PackCaption(), [ExportTarget.V2], _ => "For v2's new renderer", "ThirtyTwoBitPacks", "32-bit packs", m => m.ThirtyTwoBitPacks,
-            (_, size) => $"rgbatexture packs of every mission and rgbaimage.zbd{size}; reRECOIL v2 draws them from its new renderer (phase 7) on",
-            _ => "Select or clear every 32-bit pack: rgbatexture in every mission, and rgbaimage.zbd, with the PNGs' exact pixels. reRECOIL v2 reads them now and draws them from its new renderer (phase 7 of its plan) on (Alt+3)"),
+        new(new() { Content = "Di_rect3D 16-bit", IsEnabled = false }, PackCount(), PackCaption(), [ExportTarget.V1, ExportTarget.V2, ExportTarget.Mw3],
+            t => t == ExportTarget.Mw3 ? "MechWarrior 3 1.2" : "16-bit textures and interface", "Direct3DPacks", "Direct3D 16-bit", m => m.Direct3DPacks,
+            (t, size) => t == ExportTarget.Mw3 ? $"Native texture and interface packs{size}" : $"rtexture mission packs and image.zbd{size}",
+            _ => "Select or clear all 16-bit Direct3D packs (Alt+R)"),
+        new(new() { Content = "Direct3D _32-bit", IsEnabled = false }, PackCount(), PackCaption(), [ExportTarget.V1, ExportTarget.V2],
+            _ => "Full-color textures and interface", "ThirtyTwoBitPacks", "Direct3D 32-bit", m => m.ThirtyTwoBitPacks,
+            (t, size) => $"{(t == ExportTarget.V1 ? "rgbtexture" : "rgbatexture")} mission packs and rgbaimage.zbd{size}",
+            _ => "Select or clear all 32-bit Direct3D packs (Alt+3)"),
     ];
     /// <summary>The pack boxes the shown target has, in order.</summary>
     private IEnumerable<PackBox> Shown => packs.Where(p => p.Targets.Contains(target));
@@ -280,7 +275,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
     // ---------- the Export for band ----------
 
     /// <summary>
-    /// "Export for", the two-way switch (Recoil and reRECOIL v1 | reRECOIL v2; one tab stop, its chosen segment; arrows, Home,
+    /// "Export for", the two-way switch (reRECOIL v1 | reRECOIL v2; one tab stop, its chosen segment; arrows, Home,
     /// End, Alt+1 and Alt+2 choose) and the line that says what the target writes (design/export-target-v1-v2.md §3).
     /// </summary>
     private UIElement BuildBand()
@@ -288,7 +283,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
         TextBlock label = new() { Text = "Export for", FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 12, 0) };
         bool contrast = SystemParameters.HighContrast;
         StackPanel segments = new() { Orientation = Orientation.Horizontal };
-        foreach (var (segment, text, value, id, name) in new[] { (targetV1, "Recoil and reRECOIL v_1", ExportTarget.V1, "TargetV1", "Recoil and reRECOIL v1"), (targetV2, "reRECOIL v_2", ExportTarget.V2, "TargetV2", "reRECOIL v2") })
+        foreach (var (segment, text, value, id, name) in new[] { (targetV1, "reRECOIL v_1", ExportTarget.V1, "TargetV1", "reRECOIL v1"), (targetV2, "reRECOIL v_2", ExportTarget.V2, "TargetV2", "reRECOIL v2") })
         {
             segment.SetResourceReference(StyleProperty, contrast ? "TargetSegmentHighContrast" : "TargetSegment");
             segment.Content = new AccessText { Text = text };
@@ -336,7 +331,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
     /// <summary>The line about each target (design §3.3): what it writes.</summary>
     private static string TargetLine(ExportTarget of) => of == ExportTarget.Mw3 ? "MechWarrior 3 1.2: native worlds, animations, libraries and texture packs." : of == ExportTarget.V2
         ? "Worlds and animations of version 200 and the 32-bit packs, with the 16-bit Direct3D packs that v2 draws until its new renderer."
-        : "Worlds of version 15, animations of format 28 and the 16-bit packs: the formats of the shipped game.";
+        : "Worlds of version 15, animations of format 28 and Direct3D textures in 16-bit and 32-bit color.";
 
     /// <summary>
     /// The texts that follow the target: the band's line, the segments' tab stop, tooltips and help texts, the pack boxes and
@@ -353,13 +348,11 @@ internal sealed partial class SourceExportSelectionDialog : Window
             AutomationProperties.SetHelpText(segment, TargetLine(of));
             segment.ToolTip = of == ExportTarget.V2
                 ? "Export for reRECOIL v2: worlds and animations of version 200, the 32-bit packs, the 16-bit Direct3D packs that v2 draws until its new renderer (phase 7), and soundsh.zbd, the only sound bank v2 reads (Alt+2)"
-                : "Export for Recoil and reRECOIL v1: worlds of version 15, animations of format 28, the 16-bit Direct3D and software packs, and the three sound banks (Alt+1)";
+                : "Export for reRECOIL v1: worlds of version 15, animations of format 28, the 16-bit and 32-bit Direct3D packs, and soundsh.zbd (Alt+1)";
         }
         ShowPackBoxes();
         destination.ToolTip = $"The folder the game files for {SourceExportSelection.Game(target)} are exported to, remembered for this target in every project; empty: Export asks for one";
-        dithering.ToolTip = target == ExportTarget.Mw3 ? "Dither native RGB565 texture and image packs; eight-bit alpha is preserved." : target == ExportTarget.V2
-            ? "How exports and checks dither colour and Direct3D alpha in the Direct3D packs, including image.zbd. The 32-bit packs keep the PNGs' exact pixels. Remembered in the project's hidden .zstudio folder"
-            : "How exports and checks dither colour and Direct3D alpha in the Direct3D and software packs, including image.zbd; software packs retain 8-bit alpha. Remembered in the project's hidden .zstudio folder";
+        dithering.ToolTip = target == ExportTarget.Mw3 ? "Dither native RGB565 texture and image packs; eight-bit alpha is preserved." : "Dither color and alpha in 16-bit Direct3D packs, including image.zbd. True-color packs use the PNG colors.";
         ShowLegend();
     }
 
@@ -423,11 +416,8 @@ internal sealed partial class SourceExportSelectionDialog : Window
     {
         legend.Inlines.Clear();
         if (target == ExportTarget.Mw3) { legend.Inlines.Add(new Run("Native MechWarrior 3 1.2 files")); return; }
-        var terms = target == ExportTarget.V2
-            ? new[] { ("", "gamez", " world · "), ("", "anim", " animations · "), ("", "zrdr", " resources · "), ("16-bit ", "rtexture", " Direct3D and "),
-                ("32-bit ", "rgbatexture", " packs, by the MB of texture memory they are for; "), ("", "full", " keeps every texture at its authored size") }
-            : [("", "gamez", " world · "), ("", "anim", " animations · "), ("", "zrdr", " resources · "), ("", "rtexture", " Direct3D and "),
-                ("", "texture", " software packs, by the MB of texture memory they are for")];
+        var terms = new[] { ("", "gamez", " world · "), ("", "anim", " animations · "), ("", "zrdr", " resources · "), ("16-bit ", "rtexture", " and "),
+            ("32-bit ", target == ExportTarget.V1 ? "rgbtexture" : "rgbatexture", " packs by memory budget · "), ("", "full", " keeps authored dimensions") };
         foreach (var (before, term, meaning) in terms)
         {
             Run bold = new(term) { FontWeight = FontWeights.SemiBold }; bold.SetResourceReference(TextElement.ForegroundProperty, "TextFillColorSecondaryBrush");
@@ -485,7 +475,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
 
     /// <summary>
     /// Texture and image packs: the target's pack boxes (tri-state sets of every pack of their kind, "N of M" while mixed), each
-    /// with a caption saying what they are for and what they take. A tab stop each; Alt+R, and Alt+S (v1) or Alt+3 (v2).
+    /// with a caption saying what they are for and what they take. Each has a tab stop and access key (Alt+R or Alt+3).
     /// </summary>
     private UIElement BuildPacks()
     {
@@ -872,18 +862,15 @@ internal sealed partial class SourceExportSelectionDialog : Window
         finally { quiet = wasQuiet; }
     }
     /// <summary>
-    /// The dithering's caption: a settings problem when there is one; otherwise its scope, the target's 16-bit packs (Direct3D
-    /// and software for v1, Direct3D for v2), and that it changes nothing while none is selected. One line either way, so the
-    /// panel does not move. A polite live region.
+    /// Reports the scope of dithering and settings problems through a one-line live region.
     /// </summary>
     private void ShowDitheringCaption()
     {
         string? problem = ditheringProblem;
         bool none = phase is Phase.Ready or Phase.Rereading && Selection is { SixteenBitPacks: { Files.Count: > 0, Selected: 0 } };
-        bool v2 = target == ExportTarget.V2;
         string text = problem != null ? problem.Length <= 512 ? problem : problem[..512] + "…"
-            : none ? (v2 ? "Nothing to dither: no Direct3D pack." : "Nothing to dither: no Direct3D or software pack.")
-            : target == ExportTarget.Mw3 ? "Native RGB565 packs are dithered; eight-bit alpha is preserved." : v2 ? "Only the Direct3D packs are dithered." : "Only Direct3D and software packs are dithered.";
+            : none ? "Select 16-bit packs to apply dithering."
+            : target == ExportTarget.Mw3 ? "Native RGB565 packs are dithered; eight-bit alpha is preserved." : "Dithering applies to 16-bit Direct3D packs.";
         ditheringCaption.SetResourceReference(TextBlock.ForegroundProperty, problem != null ? "SystemFillColorCriticalBrush" : "TextFillColorTertiaryBrush");
         ditheringCaption.Visibility = Visibility.Visible;
         if (ditheringCaption.Text == text) return;
@@ -1011,7 +998,7 @@ internal sealed partial class SourceExportSelectionDialog : Window
         if (state.Version200Count == 1 && state.Version200 is [var left])
         {
             string mission = left[..left.IndexOf('/')];
-            yield return $"{left} here is version 200, for reRECOIL v2. This export doesn't replace it, so Recoil and reRECOIL v1 cannot load {mission}.";
+            yield return $"{left} here is version 200, for reRECOIL v2. This export doesn't replace it, so reRECOIL v1 cannot load {mission}.";
         }
         else if (state.Version200Count > 1)
         {

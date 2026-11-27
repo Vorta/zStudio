@@ -172,8 +172,8 @@ internal static class ExportSafetyMcpChecks
         var check = await main.ExportSourceProjectAsync(null, ["m1/rgbatexture64.zbd", "rgbaimage.zbd"], false, token, target: ExportTarget.V2);
         Assert.Equal((2, 0), (check.Built, check.Failed));
         string destination = Path.Combine(fixture.Root, "export");
-        // MCP builds for one game: only target v2 (reRECOIL v2) writes the 32-bit packs.
-        Assert.Equal("invalid_argument", (await job("source_export", new() { ["target"] = "v1", ["destination"] = destination, ["outputs"] = new[] { "rgbaimage.zbd" } }, "failed"))["code"]!.GetValue<string>());
+        // A v2 mission pack cannot be requested for v1.
+        Assert.Equal("invalid_argument", (await job("source_export", new() { ["target"] = "v1", ["destination"] = destination, ["outputs"] = new[] { "m1/rgbatexture64.zbd" } }, "failed"))["code"]!.GetValue<string>());
         var written = await job("source_export", new() { ["destination"] = destination, ["outputs"] = new[] { "m1/rgbatexture64.zbd", "rgbaimage.zbd" }, ["target"] = "v2" }, "completed");
         Assert.True(written["written"]!.GetValue<bool>());
         Assert.All(written["outputs"]!.AsArray(), o => Assert.Equal(0, o!["reducedCount"]!.GetValue<int>()));
@@ -187,23 +187,23 @@ internal static class ExportSafetyMcpChecks
         // The window's pack boxes as MCP selects them (design/export-zbd-files-rgba.md §10): packs and sections intersect
         // with groups, the summaries count them with their sizes, and newThirtyTwoBit says how a 32-bit file the plan adds starts.
         static int Selected(JsonNode result, string summary, string key, string value) => result[summary]!.AsArray().Single(s => s![key]!.GetValue<string>() == value)!["selected"]!.GetValue<int>();
-        // Each target's boxes (design/export-target-v1-v2.md §10.3): v1 direct3d and software, v2 direct3d and 32-bit.
+        // Each target exposes both depths.
         var all = await job("source_export_selection", new() { ["action"] = "get", ["target"] = "v2" }, "completed");
         var v1 = await job("source_export_selection", new() { ["action"] = "get" }, "completed");
         Assert.Equal(("v1", "v1", "v2", "v1"), (v1["target"]!.GetValue<string>(), v1["windowTarget"]!.GetValue<string>(), all["target"]!.GetValue<string>(), all["windowTarget"]!.GetValue<string>()));
-        Assert.Equal(["direct3d", "software"], v1["packs"]!.AsArray().Select(f => f!["pack"]!.GetValue<string>()));
+        Assert.Equal(["direct3d", "32-bit"], v1["packs"]!.AsArray().Select(f => f!["pack"]!.GetValue<string>()));
         Assert.Equal(["direct3d", "32-bit"], all["packs"]!.AsArray().Select(f => f!["pack"]!.GetValue<string>()));
         Assert.Equal(3, all["packs"]![1]!["total"]!.GetValue<int>());
         Assert.All(all["packs"]!.AsArray().Concat(v1["packs"]!.AsArray()), p => Assert.True(p!["estimatedBytes"]!.GetValue<long>() > 0));
         Assert.Equal("selected", all["newThirtyTwoBit"]!.GetValue<string>());
-        Assert.Null(v1["newThirtyTwoBit"]);
+        Assert.Equal("selected", v1["newThirtyTwoBit"]!.GetValue<string>());
         var items = new JsonArray([.. all["outputs"]!["items"]!.AsArray().Concat(v1["outputs"]!["items"]!.AsArray()).DistinctBy(r => r!["path"]!.GetValue<string>()).Select(r => r!.DeepClone())]);
         var row = items.Single(r => r!["path"]!.GetValue<string>() == "m1/rgbatexture64.zbd")!;
         Assert.Equal(("32-bit", "32-bit", true, 64), (row["pack"]!.GetValue<string>(), row["format"]!.GetValue<string>(), row["fullSize"]!.GetValue<bool>(), row["budgetMegabytes"]!.GetValue<int>()));
-        Assert.Equal(["direct3d", "software"], new[] { "image.zbd", "m1/texturemax.zbd" }.Select(p => items.Single(r => r!["path"]!.GetValue<string>() == p)!["pack"]!.GetValue<string>()));
-        // The estimates are the sizes the export writes, for every pack: m1's Direct3D, software and 32-bit packs and the image packs.
+        Assert.Equal(["direct3d", "32-bit"], new[] { "image.zbd", "m1/rgbtexture8.zbd" }.Select(p => items.Single(r => r!["path"]!.GetValue<string>() == p)!["pack"]!.GetValue<string>()));
+        // The estimates are the sizes the export writes, for every pack: m1's 16-bit and 32-bit Direct3D packs and the image packs.
         string[] estimated = [.. items.Where(r => r!["estimatedBytes"] != null && r["path"]!.GetValue<string>() is var p && (p.StartsWith("m1/", StringComparison.Ordinal) || !p.Contains('/'))).Select(r => r!["path"]!.GetValue<string>())];
-        Assert.Contains("m1/rtexture2.zbd", estimated); Assert.Contains("m1/texture2.zbd", estimated); Assert.Contains("image.zbd", estimated);
+        Assert.Contains("m1/rtexture2.zbd", estimated); Assert.Contains("m1/rgbtexture8.zbd", estimated); Assert.Contains("image.zbd", estimated);
         string everyPack = Path.Combine(fixture.Root, "export-packs");
         // The 16-bit packs for v1, the 32-bit ones for v2, into one folder.
         string[] thirtyTwoBit = [.. estimated.Where(p => Path.GetFileName(p).StartsWith("rgba", StringComparison.Ordinal))];
@@ -211,17 +211,15 @@ internal static class ExportSafetyMcpChecks
         Assert.True((await job("source_export", new() { ["destination"] = everyPack, ["outputs"] = thirtyTwoBit, ["target"] = "v2" }, "completed"))["written"]!.GetValue<bool>());
         foreach (string pack in estimated)
             Assert.Equal(new FileInfo(Path.Combine(everyPack, pack)).Length, items.Single(r => r!["path"]!.GetValue<string>() == pack)!["estimatedBytes"]!.GetValue<long>());
-        var sixteen = await job("source_export_selection", new() { ["action"] = "clear", ["packs"] = new[] { "direct3d", "software" } }, "completed");
-        Assert.Equal((0, 0), (Selected(sixteen, "packs", "pack", "direct3d"), Selected(sixteen, "packs", "pack", "software")));
+        var sixteen = await job("source_export_selection", new() { ["action"] = "clear", ["packs"] = new[] { "direct3d" } }, "completed");
+        Assert.Equal(0, Selected(sixteen, "packs", "pack", "direct3d"));
         // The other target's choices are its own: v2's Direct3D packs stay checked.
         Assert.Equal(3, Selected(await job("source_export_selection", new() { ["target"] = "v2" }, "completed"), "packs", "pack", "32-bit"));
         Assert.True(Selected(await job("source_export_selection", new() { ["target"] = "v2" }, "completed"), "packs", "pack", "direct3d") > 0);
-        await job("source_export_selection", new() { ["action"] = "select", ["packs"] = new[] { "direct3d", "software" } }, "completed");
+        await job("source_export_selection", new() { ["action"] = "select", ["packs"] = new[] { "direct3d" } }, "completed");
         // A box or section of the other target is refused, naming the target that has it.
-        var refusedSoftware = await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["packs"] = new[] { "software" } }, "failed");
-        Assert.Equal("invalid_argument", refusedSoftware["code"]!.GetValue<string>()); Assert.Contains("Target v1 has them", refusedSoftware["message"]!.GetValue<string>());
-        Assert.Contains("Target v2 has it", (await job("source_export_selection", new() { ["action"] = "select", ["sections"] = new[] { "rgbatexture" } }, "failed"))["message"]!.GetValue<string>());
-        Assert.Contains("target v1 builds it", (await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["outputs"] = new[] { "m1/texturemax.zbd" } }, "failed"))["message"]!.GetValue<string>());
+        Assert.Contains("target v2 has it", (await job("source_export_selection", new() { ["action"] = "select", ["sections"] = new[] { "rgbatexture" } }, "failed"))["message"]!.GetValue<string>());
+        Assert.Contains("target v1 builds it", (await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["outputs"] = new[] { "m1/rgbtexture8.zbd" } }, "failed"))["message"]!.GetValue<string>());
         var cleared = await job("source_export_selection", new() { ["action"] = "clear", ["target"] = "v2", ["packs"] = new[] { "32-bit" } }, "completed");
         Assert.Equal((0, "clear"), (Selected(cleared, "packs", "pack", "32-bit"), cleared["newThirtyTwoBit"]!.GetValue<string>()));
         Assert.True(main.ViewModel.Settings.ExportRgbaClearedV2);
@@ -245,16 +243,17 @@ internal static class ExportSafetyMcpChecks
             CheckBox? Box(string id) => FindAll<CheckBox>(dialog, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id).SingleOrDefault();
             RadioButton Segment(string id) => Find<RadioButton>(dialog, b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id);
             Assert.Equal((ExportTarget.V1, true, false), (dialog.Target, Segment("TargetV1").IsChecked == true, Segment("TargetV2").IsTabStop));
-            var (direct3D, softwarePacks) = (Box("Direct3DPacks")!, Box("SoftwarePacks")!);
-            Assert.Null(Box("ThirtyTwoBitPacks"));
-            Assert.Equal((true, true), (direct3D.IsChecked, softwarePacks.IsChecked));
-            softwarePacks.IsChecked = false;
-            Assert.Equal((0, dialog.Selection.Direct3DPacks.Files.Count), (dialog.Selection.SoftwarePacks.Selected, dialog.Selection.Direct3DPacks.Selected));
-            Assert.Equal(dialog.Selection.SoftwarePacks.Files.Count, dialog.Selection.Sections.Single(s => s.Id == SourceExportSelection.SoftwareSection).Files.Count);
+            var direct3D = Box("Direct3DPacks")!;
+            var v1Color = Box("ThirtyTwoBitPacks")!;
+            Assert.Null(Box("SoftwarePacks"));
+            Assert.Equal((true, true), (direct3D.IsChecked, v1Color.IsChecked));
+            v1Color.IsChecked = false;
+            Assert.Equal((0, dialog.Selection.Direct3DPacks.Files.Count), (dialog.Selection.ThirtyTwoBitPacks.Selected, dialog.Selection.Direct3DPacks.Selected));
+            Assert.All(dialog.Selection.Sections.Single(s => s.Id == SourceExportSelection.RgbSection).Files, f => Assert.False(f.Selected));
             direct3D.IsChecked = false;
             Assert.Equal(0, dialog.Selection.SixteenBitPacks.Selected);
             var v1Selection = dialog.Selection;
-            // Choosing v2 shows its model: the 32-bit box instead of the software one, its own choices.
+            // Choosing v2 shows its model: its own remembered choices and pack tiers.
             Segment("TargetV2").IsChecked = true;
             Assert.Equal(ExportTarget.V2, dialog.Target); Assert.NotSame(v1Selection, dialog.Selection);
             Assert.Null(Box("SoftwarePacks"));
@@ -262,7 +261,7 @@ internal static class ExportSafetyMcpChecks
             Assert.Equal((true, (bool?)null), (Box("Direct3DPacks")!.IsChecked, thirtyTwo.IsChecked));
             thirtyTwo.IsChecked = true; // A mixed box selects all of its files.
             Assert.Equal(dialog.Selection.ThirtyTwoBitPacks.Files.Count, dialog.Selection.ThirtyTwoBitPacks.Selected);
-            Assert.DoesNotContain(dialog.Selection.Files, f => f.Pack == SourceExportSelection.SoftwarePack);
+            Assert.DoesNotContain(dialog.Selection.Files, f => f.Pack == "software");
             v1Selection.SetAll(true);
             dialog.Close();
         });

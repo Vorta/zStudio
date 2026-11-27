@@ -1,6 +1,6 @@
 # 32-bit texture and image packs
 
-Every export for reRECOIL v2 (the Export ZBD files window's **reRECOIL v2** game, or MCP `zstudio_source_export` with target `v2`) writes 32-bit copies of the texture and image packs, which reRECOIL v2 uses in place of RECOIL's 16-bit textures. They hold each texture's pixels as RGBA8, exactly as zStudio decodes its PNG, beside the 16-bit packs, which stay as they are. This page specifies the files: what they hold, their layout and how their pixels relate to the PNG sources.
+Both reRECOIL targets export 32-bit mission textures and interface images. The full-size packs store exactly the straight RGBA8 pixels decoded from the PNGs.
 
 The retail game never reads them: their names are none of those it opens (`rtexture<N>`, `texture<N>`, `texturemax`, `texture`, `image`, `rimage`).
 
@@ -8,24 +8,25 @@ The retail game never reads them: their names are none of those it opens (`rtext
 
 | File | Holds |
 | --- | --- |
-| `mN\rgbatexture<N>.zbd` | every texture of the mission's 16-bit packs, for N MB of texture memory |
+| `mN\rgbtexture<N>.zbd` | reRECOIL v1 mission textures for N MB of texture memory |
+| `mN\rgbatexture<N>.zbd` | reRECOIL v2: every texture of the mission's 16-bit packs, for N MB of texture memory |
 | `rgbaimage.zbd` | the interface images of `image.zbd`, beside it |
 
 ### Texture tiers
 
 A mission's texture packs are tiered by texture memory, as its `rtexture<N>` packs are: N is the pack's budget in MB (1 MB = 1,048,576 bytes) of texels at four bytes a texel, written in decimal without leading zeros, and the game opens the largest N at or below the texture memory it has.
 
-- The tiers are the powers of two from 64: 64, 128, 256, 512.
+- Tiers double from 8 MiB for v1 and from 64 MiB for v2.
 - Each mission gets its **full-size tier**: the smallest N whose budget holds every texture at its authored size (the size of its PNG). It is the mission's largest tier.
-- Each smaller tier from 64 MB is written too. It holds every texture, reducing them to fit its budget (see [Reduced textures](#reduced-textures)). A smaller tier exists only below the full-size one, so each reduces at least one texture and none is a copy of another.
-- A mission whose textures fit in 64 MB has `rgbatexture64.zbd` alone.
+- Each smaller tier down to the target's minimum is written too. It holds every texture, reducing them to fit its budget (see [Reduced textures](#reduced-textures)). Each smaller tier reduces at least one texture. Adjacent tiers can store the same pixel dimensions when a reduction fits both budgets. Each archive header records its own tier.
+- A 12 MiB mission has `rgbtexture8.zbd` and `rgbtexture16.zbd` in v1, or `rgbatexture64.zbd` in v2.
 - zStudio writes pack files of at most 512 MiB, header and record table included, so it refuses to export a mission whose full-size tier would be larger, naming its largest textures.
 
 Each pack holds every texture of the mission's 16-bit packs under the same names, in the same record order and with the same edge modes: the textures of the mission's texture folders and those its world brings from other folders, names with numbered mipmap endings (`_1`, `_2`) included.
 
 ### Interface images
 
-A project that builds `image.zbd` also builds `rgbaimage.zbd` (for reRECOIL v2: an export for Recoil and reRECOIL v1 leaves it out): the same images, under the same names and in the same order, each at its authored size (no tiers, no budget). A name `image.zbd` holds more than once (an image in two folders) is stored once, as its first record, the one the game finds; the export warns about the others.
+A project that builds `image.zbd` also builds `rgbaimage.zbd` for either target: the same images, under the same names and in the same order, each at its authored size (no tiers, no budget). A name `image.zbd` holds more than once (an image in two folders) is stored once, as its first record, the one the game finds; the export warns about the others.
 
 ## Layout
 

@@ -76,7 +76,9 @@ public sealed class SharedTextureSourceTests
         var plan = SourceBuilder.Plan(f.Project, token: Token);
         Assert.Contains(plan, p => p.Path == "m1/rtexture32.zbd" && p.Automatic);
         Assert.DoesNotContain(plan, p => p.Path.StartsWith("m2/", StringComparison.Ordinal) && p.Automatic);
-        string[] outputs = ["m1/rtexture32.zbd", "m1/texturemax.zbd", "m2/rtexture16.zbd", "m2/texturemax.zbd"];
+        string FullPack(string mission) => plan.Single(p => p.Path.StartsWith(mission + "/", StringComparison.Ordinal)
+            && p.FullSize && p.Family == "rgbatextures" && ExportTarget.V1.Builds(p)).Path;
+        string[] outputs = ["m1/rtexture32.zbd", FullPack("m1"), "m2/rtexture16.zbd", FullPack("m2")];
         var check = await SourceBuilder.CheckAsync(f.Project, outputs, token: Token);
         Assert.Equal(0, check.Failed);
         string destination = Path.Combine(f.Root, "packs");
@@ -165,7 +167,7 @@ public sealed class SharedTextureSourceTests
         Assert.Equal(["rock", "before"], scene.World.Textures.Select(t => t.Name));
         // Six selected alpha frames need 18 MiB; the small fallback inventory would not produce an automatic pack.
         Assert.Contains(SourceBuilder.Plan(f.Project, token: Token), p => p.Path == "m1/rtexture32.zbd" && p.Automatic);
-        string[] outputs = ["m1/rtexture32.zbd", "m1/texturemax.zbd", "m1/gamez.zbd"];
+        string[] outputs = ["m1/rtexture32.zbd", "m1/rgbtexture32.zbd", "m1/gamez.zbd"];
         string destination = Path.Combine(f.Root, "packs");
         var report = await SourceBuilder.ExportAsync(f.Project, destination, outputs, token: Token);
         Assert.Equal(0, report.Failed);
