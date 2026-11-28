@@ -628,7 +628,7 @@ public sealed class WorldAssemblyTests
         var v1 = await SourceBuilder.CheckAsync(fixture.Project, token: Token, target: ExportTarget.V1);
         var v2 = await SourceBuilder.CheckAsync(fixture.Project, token: Token, target: ExportTarget.V2);
         Assert.Equal((0, 0), (v1.Failed, v2.Failed));
-        Assert.DoesNotContain(v1.Outputs, Software); Assert.Contains(v1.Outputs, o => o.Path == "m1/rtexture8.rgb.zbd");
+        Assert.DoesNotContain(v1.Outputs, Software); Assert.Contains(v1.Outputs, o => o.Path == "m1/rtexture64.rgb.zbd");
         Assert.DoesNotContain(v2.Outputs, Software); Assert.Contains(v2.Outputs, o => o.Family == "rgbatextures");
         Assert.Equal(v1.Outputs.Where(o => o.Family == "textures" && !Software(o)).Select(o => o.Path), v2.Outputs.Where(o => o.Family == "textures").Select(o => o.Path));
         var refused = await Assert.ThrowsAsync<InvalidDataException>(() => SourceBuilder.CheckAsync(fixture.Project, ["m1/rgbatexture64.zbd"], token: Token, target: ExportTarget.V1));

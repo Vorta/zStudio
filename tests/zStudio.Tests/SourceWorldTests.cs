@@ -186,9 +186,9 @@ public sealed class SourceWorldTests
         Assert.Contains("gates.zad", listSaved);
         // The export of m1 now holds the tank, its texture in every pack and its animation.
         string exported = Path.Combine(fixture.Root, "zbd");
-        var report = await SourceBuilder.ExportAsync(root, exported, ["m1/gamez.zbd", "m1/anim.zbd", "m1/rtexture8.rgb.zbd", "m1/rtexture4.zbd"], token: Token);
+        var report = await SourceBuilder.ExportAsync(root, exported, ["m1/gamez.zbd", "m1/anim.zbd", "m1/rtexture64.rgb.zbd", "m1/rtexture4.zbd"], token: Token);
         Assert.Equal(4, report.Built);
-        foreach (string packName in new[] { "rtexture8.rgb.zbd", "rtexture4.zbd" })
+        foreach (string packName in new[] { "rtexture64.rgb.zbd", "rtexture4.zbd" })
             Assert.Contains(FormatRegistry.Default.OpenBytes(packName, await File.ReadAllBytesAsync(Path.Combine(exported, "m1", packName), Token), token: Token).Assets, a => a.Name == "camo");
 
         // Undoing past the save leaves the sources to restore; a file changed on disk is never overwritten.

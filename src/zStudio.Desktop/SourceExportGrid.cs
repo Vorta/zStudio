@@ -70,7 +70,7 @@ internal sealed class SourceExportGrid : Grid
     {
         if (SourceExportSelection.IsTrueColorSection(kind.Section))
             return kind.Automatic ? $"Each mission's full-size 32-bit pack: {Core.Sources.BuildProfiles.RgbaTexturePattern(target)}, N the smallest tier (MB) that holds every texture at its authored size"
-                : $"{kind.Kind}: the 32-bit pack {SourceExportSelection.Game(target)} opens with {Core.Sources.BuildProfiles.RgbaTextureMegabytes(kind.Kind)} MB of texture memory, textures reduced to fit";
+                : $"{kind.Kind}: the {Core.Sources.BuildProfiles.RgbaTextureMegabytes(kind.Kind)} MB texture tier for {SourceExportSelection.Game(target)}. Textures keep their authored size when they fit.";
         bool v2 = target == Core.Sources.ExportTarget.V2;
         return kind.Automatic ? "The automatic 16-bit Direct3D pack: rtexture<N>.zbd, N the MB its textures need"
             : kind.Kind.Equals("gamez.zbd", StringComparison.OrdinalIgnoreCase) ? $"gamez.zbd: the world, version {(v2 ? 200 : 15)}"
@@ -175,8 +175,8 @@ internal sealed class SourceExportGrid : Grid
                 ToolTip = ColumnTip(kind, model.Target), Background = Brushes.Transparent };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             SetColumn(label, c); SetRow(label, 1); header.Children.Add(label);
-            // A 32-bit tier's own column holds its file only where the mission's full-size tier is larger: name and help say so.
-            bool belowFull = SourceExportSelection.IsTrueColorSection(kind.Section) && !kind.Automatic;
+            // V2 moves each mission's largest tier into the full column.
+            bool belowFull = kind.Section == SourceExportSelection.RgbaSection && !kind.Automatic;
             var box = Box(kind, belowFull ? $"{name} below each mission's full-size tier" : $"{name} in every mission",
                 belowFull ? $"{name} in every mission that builds it below its full-size tier" : $"{name} in every mission that builds it");
             Place(header, box, 2, c); map[1][c + 1] = box;

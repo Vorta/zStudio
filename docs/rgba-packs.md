@@ -16,11 +16,11 @@ The retail game never reads them: their names are none of those it opens (`rtext
 
 A mission's texture packs are tiered by texture memory, as its `rtexture<N>` packs are: N is the pack's budget in MB (1 MB = 1,048,576 bytes) of texels at four bytes a texel, written in decimal without leading zeros, and the game opens the largest N at or below the texture memory it has.
 
-- Tiers double from 8 MiB for v1 and from 64 MiB for v2.
-- Each mission gets its **full-size tier**: the smallest N whose budget holds every texture at its authored size (the size of its PNG). It is the mission's largest tier.
+- Tiers double from 64 MiB. V1 has four possible budgets, 64, 128, 256 and 512 MiB.
+- The exporter stops at the smallest tier that holds every texture at its authored dimensions. If a v1 map exceeds the 512 MiB tier, its largest pack holds reduced textures.
 - Each smaller tier down to the target's minimum is written too. It holds every texture, reducing them to fit its budget (see [Reduced textures](#reduced-textures)). Each smaller tier reduces at least one texture. Adjacent tiers can store the same pixel dimensions when a reduction fits both budgets. Each archive header records its own tier.
-- A 12 MiB mission has `rtexture8.rgb.zbd` and `rtexture16.rgb.zbd` in v1, or `rgbatexture64.zbd` in v2.
-- zStudio writes pack files of at most 512 MiB, header and record table included, so it refuses to export a mission whose full-size tier would be larger, naming its largest textures.
+- A 12 MiB v1 mission has only `rtexture64.rgb.zbd`. A 65 MiB v1 mission offers both 64 and 128 MiB.
+- zStudio writes pack files of at most 512 MiB, header and record table included, so the 512 MiB v1 tier also reserves space for its directory. V2 refuses a full-size pack exceeding the file limit and names its largest textures.
 
 Each pack holds every texture of the mission's 16-bit packs under the same names, in the same record order and with the same edge modes: the textures of the mission's texture folders and those its world brings from other folders, names with numbered mipmap endings (`_1`, `_2`) included.
 

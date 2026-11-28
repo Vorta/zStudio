@@ -199,7 +199,7 @@ internal static class SourceProjectMcpChecks
                 StudioSettings choices = new() { ExportUncheckedOutputsV2 = ["m1/full-size rgbatexture"], ExportUncheckedOutputs = ["m1/rtexture16.zbd", "m1/full-size rgbtexture", "m9/zrdr.zbd"] };
                 var software = Pack("m1/texture2.zbd") with { Estimate = new(3 * MiB, 10, 4, 5 * MiB) };
                 var direct3D = Pack("m1/rtexture2.zbd") with { Estimate = new(2 * MiB, 10, 6, 5 * MiB) };
-                SourceOutputPlan[] mixed = [Pack("m1/rtexture16.zbd"), direct3D, software, Rgba("m1", 8, true, ExportTarget.V1), Rgba("m1", 64, false), Rgba("m1", 128, true), Rgba("m2", 64, true), ImagePack(ExportTarget.V1), ImagePack(ExportTarget.V2),
+                SourceOutputPlan[] mixed = [Pack("m1/rtexture16.zbd"), direct3D, software, Rgba("m1", 64, true, ExportTarget.V1), Rgba("m1", 64, false), Rgba("m1", 128, true), Rgba("m2", 64, true), ImagePack(ExportTarget.V1), ImagePack(ExportTarget.V2),
                     new("m1/gamez.zbd", "world", []), new("sounds.zbd", "sounds", []), new("soundsh.zbd", "sounds", []), new("soundsm.zbd", "sounds", []), new("soundsl.zbd", "sounds", [])];
                 var moved = new SourceExportSelection(mixed, ExportTarget.V2, choices, () => true);
                 var sixteen = new SourceExportSelection(mixed, ExportTarget.V1, choices, () => true);
@@ -207,23 +207,24 @@ internal static class SourceProjectMcpChecks
                 Assert.Equal((false, true, true), (File(moved, "m1/rgbatexture128.zbd").Selected, File(moved, "m1/rgbatexture64.zbd").Selected, File(moved, "m2/rgbatexture64.zbd").Selected));
                 Assert.Equal("m1/full-size rgbatexture", File(moved, "m1/rgbatexture128.zbd").ChoiceKey);
                 // The two target plans differ by the spelling and budgets of their true-color mission tiers.
-                Assert.Equal(["image.rgb.zbd", "sounds.zbd", "m1/gamez.zbd", "m1/rtexture2.zbd", "m1/rtexture8.rgb.zbd", "m1/rtexture16.zbd"], sixteen.Files.Select(f => f.Path));
+                Assert.Equal(["image.rgb.zbd", "sounds.zbd", "m1/gamez.zbd", "m1/rtexture2.zbd", "m1/rtexture16.zbd", "m1/rtexture64.rgb.zbd"], sixteen.Files.Select(f => f.Path));
                 Assert.Equal(["rgbaimage.zbd", "soundsh.zbd", "m1/gamez.zbd", "m1/rgbatexture64.zbd", "m1/rgbatexture128.zbd", "m1/rtexture2.zbd", "m1/rtexture16.zbd", "m2/rgbatexture64.zbd"], moved.Files.Select(f => f.Path));
                 Assert.Equal(["direct3d", "32-bit"], moved.PackSets.Select(p => p.Pack));
                 Assert.Equal(["direct3d", "32-bit"], sixteen.PackSets.Select(p => p.Pack));
                 Assert.Equal(["m1/rtexture2.zbd", "m1/rtexture16.zbd"], moved.Direct3DPacks.Files.Select(f => f.Path));
                 Assert.Equal(["m1/rtexture2.zbd", "m1/rtexture16.zbd"], sixteen.SixteenBitPacks.Files.Select(f => f.Path));
-                Assert.False(File(sixteen, "m1/rtexture8.rgb.zbd").Selected);
-                var remembered = new SourceExportSelection([.. mixed, Rgba("m2", 8, false, ExportTarget.V1)], ExportTarget.V1,
-                    new StudioSettings { ExportUncheckedOutputs = ["rgbaimage.zbd", "m2/rgbtexture8.zbd", "soundsh.zbd"] }, () => true);
+                Assert.False(File(sixteen, "m1/rtexture64.rgb.zbd").Selected);
+                var remembered = new SourceExportSelection([.. mixed, Rgba("m2", 64, false, ExportTarget.V1), Rgba("m2", 128, true, ExportTarget.V1)], ExportTarget.V1,
+                    new StudioSettings { ExportUncheckedOutputs = ["rgbaimage.zbd", "m2/rgbtexture64.zbd", "soundsh.zbd"] }, () => true);
                 Assert.False(File(remembered, "sounds.zbd").Selected);
                 Assert.False(File(remembered, "image.rgb.zbd").Selected);
-                Assert.False(File(remembered, "m2/rtexture8.rgb.zbd").Selected);
-                Assert.Equal("8", remembered.Kinds.Single(k => k.Kind == "rtexture8.rgb.zbd").Label);
+                Assert.False(File(remembered, "m2/rtexture64.rgb.zbd").Selected);
+                Assert.Equal(["64", "128"], remembered.Kinds.Where(k => k.Section == SourceExportSelection.RgbSection).Select(k => k.Label));
+                Assert.Null(remembered.Cell(remembered.Missions.Single(m => m.Name == "m1"), remembered.Kinds.Single(k => k.Label == "128")));
                 Assert.Equal(4, moved.ThirtyTwoBitPacks.Files.Count);
                 // The choices are the target's: v1's cleared rtexture16 stays checked in v2.
                 Assert.Equal((false, true), (File(sixteen, "m1/rtexture16.zbd").Selected, File(moved, "m1/rtexture16.zbd").Selected));
-                Assert.Equal(((64 + 128 + 64) * MiB / 2 + 5 * MiB, 9 * MiB, (long?)null),
+                Assert.Equal(((64 + 128 + 64) * MiB / 2 + 5 * MiB, 37 * MiB, (long?)null),
                     (SourceExportSelection.EstimatedBytes(moved.ThirtyTwoBitPacks), SourceExportSelection.EstimatedBytes(sixteen.ThirtyTwoBitPacks), SourceExportSelection.EstimatedBytes(moved.Direct3DPacks)));
                 Assert.EndsWith("version 15, which reRECOIL v1 reads", File(sixteen, "m1/gamez.zbd").Description, StringComparison.Ordinal);
                 Assert.EndsWith("version 200, which only reRECOIL v2 reads", File(moved, "m1/gamez.zbd").Description, StringComparison.Ordinal);
@@ -234,7 +235,7 @@ internal static class SourceProjectMcpChecks
                 Assert.True(moved.NewThirtyTwoBitClear);
                 // Each target writes only its own list and retains choices for other projects.
                 sixteen.Apply(choices); moved.Apply(choices);
-                Assert.Equal(["m1/full-size rgbtexture", "m1/rtexture16.zbd", "m9/zrdr.zbd"], choices.ExportUncheckedOutputs);
+                Assert.Equal(["m1/rgbtexture64.zbd", "m1/rtexture16.zbd", "m9/zrdr.zbd"], choices.ExportUncheckedOutputs);
                 Assert.Equal(["m1/full-size rgbatexture", "m1/rgbatexture64.zbd", "m2/full-size rgbatexture", "rgbaimage.zbd"], choices.ExportUncheckedOutputsV2);
                 Assert.True(choices.ExportRgbaClearedV2);
                 StudioSettings cleared = new() { ExportRgbaClearedV2 = true };

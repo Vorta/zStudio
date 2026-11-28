@@ -71,8 +71,10 @@ public static class BuildProfiles
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 
-    /// <summary>Minimum budget in MiB of the v2 RGBA pack family.</summary>
+    /// <summary>Smallest numbered RGBA texture budget in either game.</summary>
     public const int RgbaSmallestMegabytes = 64;
+    /// <summary>Largest texture budget selectable in reRECOIL v1.</summary>
+    public const int V1LargestRgbaMegabytes = 512;
     /// <summary>Name a 32-bit mission archive under its target's memory budget convention.</summary>
     public static string RgbaTextureFile(long megabytes, ExportTarget target = ExportTarget.V2)
         => RgbaTextureFile(megabytes.ToString(System.Globalization.CultureInfo.InvariantCulture), target);
@@ -93,16 +95,15 @@ public static class BuildProfiles
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 
-    /// <summary>Generate the target's tiers through the smallest budget holding the authored RGBA pixels.
-    /// V1 starts at its lowest selectable budget, 8 MiB. V2 starts at 64 MiB.</summary>
+    /// <summary>Offer budgets from 64 MiB through the first one holding every authored texel, up to v1's largest selectable tier.</summary>
     public static IReadOnlyList<(TexturePackVariant Pack, bool FullSize)> RgbaTiers(long memory, ExportTarget target = ExportTarget.V2)
     {
         List<(TexturePackVariant, bool)> tiers = [];
-        for (long megabytes = target == ExportTarget.V1 ? 8 : RgbaSmallestMegabytes; ; megabytes *= 2)
+        for (long megabytes = RgbaSmallestMegabytes; ; megabytes *= 2)
         {
             bool full = megabytes * MiB >= memory || megabytes == 1L << 31;
             tiers.Add((new(RgbaTextureFile(megabytes, target), TexturePackKind.Rgba, megabytes * MiB, RgbaPack.MaximumSide), full));
-            if (full) return tiers;
+            if (full || target == ExportTarget.V1 && megabytes == V1LargestRgbaMegabytes) return tiers;
         }
     }
 
@@ -118,20 +119,26 @@ public static class BuildProfiles
             && long.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) is var megabytes and <= uint.MaxValue ? megabytes : null;
     }
 
-    /// <summary>
-    /// List leftover packs that can shadow this export for the game's selected texture depth.
-    /// </summary>
+    /// <summary>The budget of a pack the target can select. Older v1 files can still be opened for inspection.</summary>
+    internal static long? LoadableRgbaMegabytes(string file, ExportTarget? target)
+    {
+        long? size = RgbaTextureMegabytes(file, target);
+        if (file.EndsWith(".rgb.zbd", StringComparison.OrdinalIgnoreCase) && size is not (64 or 128 or 256 or V1LargestRgbaMegabytes)) return null;
+        return size;
+    }
+
+    /// <summary>List leftover packs that can shadow this export for the game's selected texture depth.</summary>
     public static IReadOnlyList<string> ShadowingPacks(string destination, string mission, IReadOnlyCollection<string> built, CancellationToken token = default, bool rgba = false)
         => ShadowingPacks(destination, mission, built, SourceProject.MaximumScannedEntries, token, rgba: rgba);
     internal static IReadOnlyList<string> ShadowingPacks(string destination, string mission, IReadOnlyCollection<string> built, int maximumEntries, CancellationToken token,
         InventoryBudget? inventory = null, bool rgba = false, ExportTarget? target = null)
         => Packs(destination, mission, built, maximumEntries, token, inventory,
-            f => rgba ? RgbaTextureMegabytes(f, target) != null : TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware });
+            f => rgba ? LoadableRgbaMegabytes(f, target) != null : TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware });
 
     /// <summary>List the unselected 16- and 32-bit mission packs from one bounded destination scan.</summary>
     public static IReadOnlyList<string> LeftPacks(string destination, string mission, IReadOnlyCollection<string> built, CancellationToken token, ExportTarget? target = null)
         => Packs(destination, mission, built, SourceProject.MaximumScannedEntries, token, null,
-            f => TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware } || RgbaTextureMegabytes(f, target) != null);
+            f => TexturePackVariant.FromFileName(f) is { Kind: TexturePackKind.Hardware } || LoadableRgbaMegabytes(f, target) != null);
 
     private static IReadOnlyList<string> Packs(string destination, string mission, IReadOnlyCollection<string> built, int maximumEntries, CancellationToken token,
         InventoryBudget? inventory, Func<string, bool> pack)

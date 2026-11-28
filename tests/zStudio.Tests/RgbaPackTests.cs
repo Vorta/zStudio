@@ -18,7 +18,32 @@ public sealed class RgbaPackTests
     private const long MiB = 1 << 20;
 
     [Theory]
-    [InlineData(ExportTarget.V1, "rtexture8.rgb.zbd", "image.rgb.zbd", 8u)]
+    [InlineData(64, 0, 64, true)]
+    [InlineData(64, 4, 128, true)]
+    [InlineData(128, 0, 128, true)]
+    [InlineData(128, 4, 256, true)]
+    [InlineData(256, 4, 512, true)]
+    [InlineData(512, 4, 512, false)]
+    public void V1StopsAtTheFirstSufficientNumberedBudgetOr512(int mib, int extraBytes, int last, bool fits)
+    {
+        var tiers = BuildProfiles.RgbaTiers(mib * MiB + extraBytes, ExportTarget.V1);
+        Assert.Equal(new[] { 64, 128, 256, 512 }.TakeWhile(n => n <= last).Select(n => $"rtexture{n}.rgb.zbd"), tiers.Select(t => t.Pack.FileName));
+        Assert.Equal(fits, tiers[^1].FullSize);
+        Assert.All(tiers.SkipLast(1), t => Assert.False(t.FullSize));
+    }
+
+    [Fact]
+    public void LargestV1TierLeavesSpaceForItsRecordDirectory()
+    {
+        var textures = Enumerable.Range(0, 8).Select(i => new RgbaPackBuilder.Planned($"t{i}", $"t{i}", 4096, 4096)).ToArray();
+        var estimate = RgbaPackBuilder.Estimate(textures, 512, Token, fitFileLimit: true);
+        Assert.Equal(512 * MiB, estimate.NeedBytes);
+        Assert.Equal(1, estimate.Reduced);
+        Assert.InRange(estimate.Bytes, 480 * MiB, 512 * MiB);
+    }
+
+    [Theory]
+    [InlineData(ExportTarget.V1, "rtexture64.rgb.zbd", "image.rgb.zbd", 64u)]
     [InlineData(ExportTarget.V2, "rgbatexture64.zbd", "rgbaimage.zbd", 64u)]
     public async Task FullSizePacksHoldTheMastersDecodedPixelsExactly(ExportTarget target, string file, string imageFile, uint budget)
     {
@@ -94,7 +119,7 @@ public sealed class RgbaPackTests
         }
         // 17 textures of 4 MiB need 68 MiB at their authored size: the 128 MB tier holds them, the 64 MB tier reduces them.
         var mission = SourceBuilder.Plan(fixture.Project, token: Token).Where(p => p.Family == "rgbatextures" && p.Path.StartsWith("m1/", StringComparison.Ordinal)).ToArray();
-        Assert.Equal([8L, 16, 32, 64, 128], mission.Where(p => ExportTarget.V1.Builds(p)).Select(p => p.Pack!.BudgetBytes!.Value / MiB));
+        Assert.Equal([(64L, false), (128L, true)], mission.Where(p => ExportTarget.V1.Builds(p)).Select(p => (p.Pack!.BudgetBytes!.Value / MiB, p.FullSize)));
         var tiers = mission.Where(p => ExportTarget.V2.Builds(p)).ToArray();
         Assert.Equal([("m1/rgbatexture64.zbd", false, 64 * MiB), ("m1/rgbatexture128.zbd", true, 128 * MiB)], tiers.Select(p => (p.Path, p.FullSize, p.Pack!.BudgetBytes!.Value)));
         string[] outputs = ["m1/rgbatexture64.zbd", "m1/rgbatexture128.zbd", "m1/rtexture16.zbd"];

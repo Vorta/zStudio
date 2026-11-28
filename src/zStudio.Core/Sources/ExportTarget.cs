@@ -53,7 +53,7 @@ public static class ExportTargets
         if (output.Game == GameVariant.MechWarrior3 || target == ExportTarget.Mw3)
             return output.Game == GameVariant.MechWarrior3 && target == ExportTarget.Mw3;
         if (output.Pack is { Kind: TexturePackKind.Rgba } pack)
-            return BuildProfiles.RgbaTextureMegabytes(pack.FileName, target) != null;
+            return BuildProfiles.LoadableRgbaMegabytes(pack.FileName, target) != null;
         if (output.Pack is { Kind: TexturePackKind.RgbaInterface } images)
             return images.FileName.Equals(BuildProfiles.RgbaImages(target).FileName, StringComparison.OrdinalIgnoreCase);
         return output.Pack?.Kind != TexturePackKind.Software && (output.Family != "sounds" || output.Path.Equals(target.RecoilSoundBank(), StringComparison.OrdinalIgnoreCase));

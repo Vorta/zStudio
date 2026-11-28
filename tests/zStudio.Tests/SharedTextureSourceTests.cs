@@ -167,7 +167,7 @@ public sealed class SharedTextureSourceTests
         Assert.Equal(["rock", "before"], scene.World.Textures.Select(t => t.Name));
         // Six selected alpha frames need 18 MiB; the small fallback inventory would not produce an automatic pack.
         Assert.Contains(SourceBuilder.Plan(f.Project, token: Token), p => p.Path == "m1/rtexture32.zbd" && p.Automatic);
-        string[] outputs = ["m1/rtexture32.zbd", "m1/rtexture32.rgb.zbd", "m1/gamez.zbd"];
+        string[] outputs = ["m1/rtexture32.zbd", "m1/rtexture64.rgb.zbd", "m1/gamez.zbd"];
         string destination = Path.Combine(f.Root, "packs");
         var report = await SourceBuilder.ExportAsync(f.Project, destination, outputs, token: Token);
         Assert.Equal(0, report.Failed);

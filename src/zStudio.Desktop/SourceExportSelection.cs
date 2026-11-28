@@ -9,7 +9,7 @@ namespace zStudio.Desktop;
 
 /// <summary>
 /// The mission and pack grid for one game's export. Checkbox groups select related files across missions. Each
-/// target remembers absolute choices by project-relative path and a full-size true-color tier by its role in a mission.
+/// target remembers choices by project-relative path. V2 remembers its full-size column by mission.
 /// </summary>
 internal sealed class SourceExportSelection
 {
@@ -86,12 +86,14 @@ internal sealed class SourceExportSelection
             {
                 bool shared = group.Key == SharedGroup;
                 string name = FileName(output.Path), section = shared ? SharedSection : SectionOf(output, target);
-                // The automatic rtexture pack and the full-size 32-bit tier are named for what their textures need: one column each.
-                bool named = output.Automatic || FullSizeRgba(output);
-                string? kind = shared ? null : output.Automatic ? AutomaticKind : FullSizeRgba(output) ? FullKind(target) : name.ToLowerInvariant();
+                // V1 uses the numbered column for a tier whether it holds reduced or authored textures.
+                bool fullColumn = target == ExportTarget.V2 && FullSizeRgba(output);
+                bool named = output.Automatic || fullColumn;
+                string? kind = shared ? null : output.Automatic ? AutomaticKind : fullColumn ? FullSizeKind : name.ToLowerInvariant();
                 string? format = FormatOf(output), pack = PackOf(output);
                 string key = ChoiceKey(output, target);
-                bool selected = !(format == ThirtyTwoBit && rememberedClear) && !uncheckedPaths.Contains(key);
+                bool oldFullCleared = target == ExportTarget.V1 && FullSizeRgba(output) && uncheckedPaths.Contains($"{group.Key}/full-size rgbtexture");
+                bool selected = !(format == ThirtyTwoBit && rememberedClear) && !uncheckedPaths.Contains(key) && !oldFullCleared;
                 var file = new SourceExportFile(this, output.Path, group.Key, output.Family, kind, section, Describe(output, group.Key, shared, fullTiers.GetValueOrDefault(group.Key), target), selected)
                 {
                     Format = format, Pack = pack, ChoiceKey = key, FullSize = output.FullSize, EstimatedBytes = output.Estimate?.Bytes,
@@ -100,7 +102,7 @@ internal sealed class SourceExportSelection
                 members.Add(file); files.Add(file);
                 if (kind == null) continue;
                 if (!kinds.TryGetValue(kind, out var column))
-                    kinds.Add(kind, column = new SourceExportKind(kind, section, Label(name, section, named), named, Order(name, section, output)));
+                    kinds.Add(kind, column = new SourceExportKind(kind, section, Label(name, section, named), named, Order(name, section, output, named)));
                 column.Add(file);
             }
             groups.Add(new SourceExportSet(group.Key, members));
@@ -147,11 +149,10 @@ internal sealed class SourceExportSelection
         TexturePackKind.Rgba or TexturePackKind.RgbaInterface => ThirtyTwoBitPack,
         _ => null,
     };
-    /// <summary>The key a choice is remembered by: the normalized path, or for a mission's full-size 32-bit pack its role (<c>m4/full-size rgbatexture</c>).</summary>
-    private static string FullKind(ExportTarget target) => target == ExportTarget.V1 ? "full-size rgbtexture" : FullSizeKind;
+    /// <summary>Remember v1 texture choices by budget and v2's full-size choice by mission and role.</summary>
     private static string ChoiceKey(SourceOutputPlan output, ExportTarget target)
     {
-        if (FullSizeRgba(output)) return Normalize($"{GroupOf(output.Path)}/{FullKind(target)}");
+        if (target == ExportTarget.V2 && FullSizeRgba(output)) return Normalize($"{GroupOf(output.Path)}/{FullSizeKind}");
         // Keep v1's existing preference keys when the on-disk filenames change.
         if (target == ExportTarget.V1 && output.Family == "sounds") return "soundsh.zbd";
         if (target == ExportTarget.V1 && output.Pack is { } pack)
@@ -197,11 +198,11 @@ internal sealed class SourceExportSelection
     }
     /// <summary>
     /// Map files: gamez, anim, zrdr, then others by name; packs: by budget, a pack without one after, the automatic pack and the
-    /// full-size 32-bit tier last.
+    /// v2 full-size column last.
     /// </summary>
-    private static double Order(string name, string section, SourceOutputPlan output) => section == MapSection
+    private static double Order(string name, string section, SourceOutputPlan output, bool named) => section == MapSection
         ? Array.IndexOf(MapOrder, name.ToLowerInvariant()) is int i and >= 0 ? i : MapOrder.Length
-        : output.Automatic || FullSizeRgba(output) ? double.MaxValue : output.Pack?.BudgetBytes is long budget ? budget : double.MaxValue / 2;
+        : named ? double.MaxValue : output.Pack?.BudgetBytes is long budget ? budget : double.MaxValue / 2;
 
     /// <summary>The game a target exports for, as the window names it: "reRECOIL v1" or "reRECOIL v2".</summary>
     internal static string Game(ExportTarget target) => target == ExportTarget.Mw3 ? "MechWarrior 3 1.2" : target == ExportTarget.V2 ? "reRECOIL v2" : "reRECOIL v1";
@@ -263,6 +264,10 @@ internal sealed class SourceExportSelection
     internal void Apply(StudioSettings settings)
     {
         var uncheckedPaths = settings.ExportUnchecked(Target).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Once a v1 mission's old full-column choice has been applied, remember only its numbered checkbox.
+        if (Target == ExportTarget.V1)
+            foreach (var mission in Missions.Where(m => m.Files.Any(f => f.Section == RgbSection && f.FullSize)))
+                uncheckedPaths.Remove($"{mission.Name}/full-size rgbtexture");
         foreach (var file in Files)
             if (file.Selected) uncheckedPaths.Remove(file.ChoiceKey); else uncheckedPaths.Add(file.ChoiceKey);
         if (uncheckedPaths.Count > StudioSettings.MaximumExportChoices) throw new InvalidOperationException("Too many remembered export choices. Select more files before closing this window.");
@@ -325,7 +330,7 @@ internal sealed class SourceExportSection(string id, string label, string detail
 
 /// <summary>
 /// A column of the grid: one kind of mission file (its file name, the automatic rtexture pack or the full-size 32-bit tier)
-/// in every mission that builds it; a 32-bit tier's own column holds it only in missions that build it below their
+/// in every mission that builds it. V2 puts a numbered tier here only in missions that build it below their
 /// full-size tier.
 /// </summary>
 internal sealed class SourceExportKind(string kind, string section, string label, bool automatic, double order) : SourceExportSet(kind, [])
@@ -353,7 +358,7 @@ internal sealed class SourceExportFile(SourceExportSelection owner, string path,
     internal string? Format { get; init; }
     /// <summary>The panel box holding the pack: "direct3d" or "32-bit"; null for a file that is not a pack.</summary>
     internal string? Pack { get; init; }
-    /// <summary>What the choice is remembered by: the normalized path, or a mission's full-size 32-bit pack's role.</summary>
+    /// <summary>What the choice is remembered by: the target-specific file key, or the role for a v2 full-size pack.</summary>
     internal string ChoiceKey { get; init; } = SourceExportSelection.Normalize(path);
     /// <summary>Whether the pack holds every texture at its full size: the full-size 32-bit tier, or the 16-bit pack the plan promises at full size.</summary>
     internal bool FullSize { get; init; }

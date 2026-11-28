@@ -156,8 +156,8 @@ public sealed class BuildProfileTests
         Assert.Contains(rgba.Notes, n => n.StartsWith("m1/rgbatexture128.zbd", StringComparison.Ordinal));
         Assert.DoesNotContain(rgba.Notes, n => n.StartsWith("m1/rgbatexture64.zbd", StringComparison.Ordinal));
         await File.WriteAllBytesAsync(Path.Combine(destination, "m1", "rtexture16.rgb.zbd"), [1], Token);
-        var v1 = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture8.rgb.zbd"], token: Token);
+        var v1 = await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture64.rgb.zbd"], token: Token);
         Assert.DoesNotContain(v1.Notes, n => n.StartsWith("m1/rgbatexture", StringComparison.Ordinal));
-        Assert.Contains(v1.Notes, n => n.StartsWith("m1/rtexture16.rgb.zbd", StringComparison.Ordinal));
+        Assert.DoesNotContain(v1.Notes, n => n.StartsWith("m1/rtexture16.rgb.zbd", StringComparison.Ordinal));
     }
 }

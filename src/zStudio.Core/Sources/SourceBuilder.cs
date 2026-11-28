@@ -259,8 +259,11 @@ public static partial class SourceBuilder
                     var (need, sized) = RgbaTextures(root, name, textures, snapshot!, token);
                     foreach (var target in ExportTargets.All)
                         foreach (var (pack, fullSize) in BuildProfiles.RgbaTiers(need, target))
+                        {
+                            var estimate = sized == null ? null : RgbaPackBuilder.Estimate(sized, checked((uint)(pack.BudgetBytes!.Value >> 20)), token, fitFileLimit: target == ExportTarget.V1);
                             AddPlan(new($"{name}/{pack.FileName}", "rgbatextures", textures)
-                            { Pack = pack, FullSize = fullSize, Estimate = sized == null ? null : RgbaPackBuilder.Estimate(sized, checked((uint)(pack.BudgetBytes!.Value >> 20)), token) });
+                            { Pack = pack, FullSize = fullSize && estimate?.Reduced is null or 0, Estimate = estimate });
+                        }
                 }
             }
         }
@@ -1523,7 +1526,8 @@ public static partial class SourceBuilder
         CheckCount(plan.Path, inputs.Count);
         List<PackSource> textures = [];
         foreach (var (input, name) in inputs) textures.Add(Source(input, name, addressing.GetValueOrDefault(name), false, snapshot, token));
-        var built = RgbaPackBuilder.Build(textures, RgbaPackKind.MissionTextures, checked((uint)(budget >> 20)), variant.FileName, token);
+        var built = RgbaPackBuilder.Build(textures, RgbaPackKind.MissionTextures, checked((uint)(budget >> 20)), variant.FileName, token,
+            fitFileLimit: BuildProfiles.RgbaTextureMegabytes(variant.FileName, ExportTarget.V1) != null);
         // The plan sizes the full-size tier from the same textures, so this reports only a broken promise.
         if (plan.FullSize && built.Reduced.Count > 0)
             warnings.Add($"The {plan.Path.Split('/')[0]} textures need {(built.FullSizeBytes + (1 << 20) - 1) >> 20} MB at their authored sizes, more than {variant.FileName} holds; {built.Reduced.Count} were reduced to fit.");
