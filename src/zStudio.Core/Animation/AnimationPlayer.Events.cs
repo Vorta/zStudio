@@ -11,7 +11,7 @@ public sealed partial class AnimationPlayer
         {
             // Initialization recovers poses only. Never create audio, effects, or
             // guess a gameplay-dependent branch while constructing the baseline.
-            if (ev.Type is 1 or 2 or 3 or 4 or 5 or 28 or 36 or 37 or 38) return 2;
+            if (ev.Type is 1 or 2 or 3 or 4 or 5 or 43 or 28 or 36 or 37 or 38) return 2;
             if (ev.Type == 10) return 1;
             if (ev.Type == 31 && (ev.U32(12) & ~4u) != 0) throw new InvalidDataException("Gameplay-dependent initialization condition is unavailable.");
         }
@@ -33,6 +33,8 @@ public sealed partial class AnimationPlayer
                 return 2;
             case 4:
                 SetLight(instance, ev); return 2;
+            case 43:
+                FadeLight(instance, sequence, ev); return Timed(sequence, ev.F32(56), ref remaining, inclusive: true);
             case 5:
                 AnimateLight(instance, sequence, ev); return Timed(sequence, ev.F32(108), ref remaining);
             case 6:
@@ -180,11 +182,11 @@ public sealed partial class AnimationPlayer
         }
     }
     private static float Curve(AnimationRecord ev, int offset, float time, float end) => time > end ? ev.F32(offset + 4) : ev.F32(offset) + ev.F32(offset + 8) * Math.Min(time, end);
-    private static int Timed(Sequence state, float duration, ref float remaining)
+    private static int Timed(Sequence state, float duration, ref float remaining, bool inclusive = false)
     {
         if (!float.IsFinite(duration) || duration < 0) throw new InvalidDataException("Invalid event duration.");
         remaining -= Math.Clamp(duration - (state.EventElapsed - remaining), 0, remaining);
-        return state.EventElapsed > duration ? 2 : 1;
+        return (inclusive ? state.EventElapsed >= duration : state.EventElapsed > duration) ? 2 : 1;
     }
     private void Position(Node node, Vector3 value, bool add = false)
     {
@@ -554,6 +556,14 @@ public sealed partial class AnimationPlayer
         node.Scale.Z = length * Math.Abs(end - start); node.Changed = true;
         return Timed(state, ev.F32(80), ref remaining);
     }
+    private void FadeLight(Instance instance, Sequence sequence, AnimationEvent ev)
+    {
+        long id = (instance.Id << 32) | (uint)(ev.I32(44) > 0 ? ev.I32(44) : StableHash(ev.Text(12)));
+        var light = lights.GetValueOrDefault(id) ?? new AnimationLight(id, Vector3.Zero, Vector3.One, 10, 1, false);
+        float duration = ev.F32(56);
+        float fraction = duration > 0 ? Math.Clamp(sequence.EventElapsed / duration, 0, 1) : 1;
+        lights[id] = light with { FadePower = float.Lerp(ev.F32(48), ev.F32(52), fraction) };
+    }
     private void SetLight(Instance instance, AnimationEvent ev)
     {
         long id = (instance.Id << 32) | (uint)(ev.I32(44) > 0 ? ev.I32(44) : StableHash(ev.Text(12)));
@@ -563,7 +573,7 @@ public sealed partial class AnimationPlayer
         float ambient = ev.Version == 39 && (fields & 0x20) != 0 ? Math.Max(0, ev.F32(124)) : old.Ambient;
         float diffuse = ev.Version == 39 && (fields & 0x40) != 0 ? Math.Max(0, ev.F32(128)) : old.Diffuse;
         lights[id] = new(id, position, (fields & 0x10) != 0 ? Vector3.Clamp(ev.Vector(104 + extra),Vector3.Zero,Vector3.One) : old.Color,
-            (fields & 8) != 0 ? Math.Max(.01f,ev.F32(100 + extra)) : old.Range, (fields & 0x20) != 0 ? Math.Max(0,ev.F32(116 + extra)) : old.Intensity, ev.I32(52) == 1);
+            (fields & 8) != 0 ? Math.Max(.01f,ev.F32(100 + extra)) : old.Range, (fields & 0x20) != 0 ? Math.Max(0,ev.F32(116 + extra)) : old.Intensity, ev.I32(52) == 1) { FadePower = old.FadePower };
         if (ev.Version == 39) lights[id] = lights[id] with { Ambient = ambient, Diffuse = diffuse, Intensity = (float)Math.Min(float.MaxValue, (double)ambient + diffuse) };
     }
     private void AnimateLight(Instance instance, Sequence sequence, AnimationEvent ev)

@@ -4,7 +4,7 @@ public static partial class AnimationCatalog
 {
     private static readonly Lazy<IReadOnlyList<AnimationEventSpec>> mw3Events = new(() =>
     {
-        var events = Events.Where(e => e.Type is not (3 or 4 or 10 or 12 or 37 or 38 or 39 or 40)).Select(e =>
+        var events = Events.Where(e => e.Type is not (3 or 4 or 10 or 12 or 37 or 38 or 39 or 40 or 43)).Select(e =>
             e.Support.StartsWith("Engine-based", StringComparison.Ordinal) ? e with { Support = "Approximate: shared transform and timing preview; MW3 gameplay is not simulated" } : e).ToList();
         events.Add(new(4, "Light", 132, [S("Light name",12),N("Light reference",44,2),B("Fields",48),I("Active",52),I("Mode",56),
             I("Directional",60),I("Saturated",64),I("Subdivide",68),I("Static",72),N("Basis node",76),V("Position / basis offset",80),

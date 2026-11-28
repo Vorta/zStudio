@@ -10,6 +10,8 @@ public sealed record AnimationSoundCue(long Id, string Name, bool Stop, bool Per
 }
 public sealed record AnimationLight(long Id, Vector3 Position, Vector3 Color, float Range, float Intensity, bool Active)
 {
+    /// <summary>Fraction of the authored brightness contributed by this animation light.</summary>
+    public float FadePower { get; init; } = 1;
     public float Ambient { get; init; }
     public float Diffuse { get; init; } = 1;
 }

@@ -399,7 +399,7 @@ public sealed partial class SceneViewport
                 animationToken.ThrowIfCancellationRequested(); AnimationLightVisits++;
                 if (!light.Active || !(light.Range > 0)) continue;
                 float falloff = Math.Clamp(1 - Vector3.Distance(pose.Transform.Translation, light.Position) / light.Range, 0, 1);
-                rgb = Vector3.Lerp(rgb, Vector3.Max(rgb * .65f, light.Color), Math.Clamp(light.Intensity * falloff, 0, 1));
+                rgb = Vector3.Lerp(rgb, Vector3.Max(rgb * .65f, light.Color), Math.Clamp(light.Intensity * light.FadePower * falloff, 0, 1));
             }
         // Do not clamp before fog: out-of-range authored colors previously
         // blended with fog first, then clamped at the material boundary.

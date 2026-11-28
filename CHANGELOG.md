@@ -4,6 +4,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active devel
 
 ## 0.13.4 — Unreleased
 
+- Added `LIGHT_FADE` to author, preview, and export timed animation-light intensity changes for reRECOIL v1.
+
 - The reRECOIL v1 export offers Direct3D 16-bit and Direct3D 32-bit packs. The true-color mission packs use `rtexture<N>.rgb.zbd` starting at 8 MiB. Menus, HUD images and bitmap fonts use `image.rgb.zbd`. The target exports the high-quality sound bank as `sounds.zbd`.
 
 ## 0.13.3 — 2026-11-27
