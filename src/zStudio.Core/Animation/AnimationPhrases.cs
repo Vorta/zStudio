@@ -22,7 +22,7 @@ public static class AnimationPhrases
         "OBJECT_OPACITY_STATE", "OBJECT_OPACITY_FROM_TO", "OBJECT_ADD_CHILD", "OBJECT_DELETE_CHILD", "OBJECT_CYCLE_TEXTURE",
         "OBJECT_CONNECTOR", "CALL_OBJECT_CONNECTOR", "CAMERA_STATE", "CAMERA_FROM_TO", "CALL_SEQUENCE", "STOP_SEQUENCE",
         "CALL_ANIMATION", "STOP_ANIMATION", "RESET_ANIMATION", "INVALIDATE_ANIMATION", "FOG_STATE", "", "LOOP", "IF", "ELSE",
-        "ELSEIF", "ENDIF", "CALLBACK", "FBFX_COLOR_FROM_TO", "FBFX_CSINWAVE_FROM_TO", "TEXT_MESSAGE", "ANIM_VERBOSE", "MARKER",
+        "ELSEIF", "ENDIF", "CALLBACK", "FBFX_COLOR_FROM_TO", "FBFX_CSINWAVE_FROM_TO", "TEXT_MESSAGE", "ANIM_VERBOSE", "MARKER", "", "", "LIGHT_FADE",
     ];
 
     /// <summary>The source keyword of an event type ("CALL_ANIMATION"); compiled-only kinds get the catalog's name.</summary>
@@ -31,7 +31,7 @@ public static class AnimationPhrases
     public static AnimationEventFamily Family(byte type) => type switch
     {
         1 or 2 => AnimationEventFamily.Sound,
-        3 or 4 or 5 or 18 or 28 or 36 or 37 => AnimationEventFamily.Effect,
+        3 or 4 or 5 or 43 or 18 or 28 or 36 or 37 => AnimationEventFamily.Effect,
         10 or 11 or 12 => AnimationEventFamily.Motion,
         20 or 21 => AnimationEventFamily.Camera,
         19 or 24 => AnimationEventFamily.Call,
@@ -103,6 +103,7 @@ public static class AnimationPhrases
                 }
             case 3: return "Effect " + Quote(TableName(entry, 5, ev.I16(12))) + At(entry, ev.I16(14), ev.Vector(16));
             case 4: return "Light " + Quote(ev.Text(12)) + (ev.I32(52) == 1 ? " on" : " off");
+            case 43: return $"Fade light {Quote(ev.Text(12))} from {Number(ev.F32(48))} to {Number(ev.F32(52))} · {AnimationSeconds.Short(ev.F32(56))}";
             case 5: return "Animate light " + Quote(ev.Text(12)) + " · " + AnimationSeconds.Short(ev.F32(108));
             case 6: return (ev.I32(12) == 1 ? "Activate " : "Deactivate ") + Quote(Node(ev.I16(16)));
             case 7:

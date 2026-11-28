@@ -11,6 +11,41 @@ namespace zStudio.Tests;
 public sealed partial class AnimationTests
 {
     [Fact]
+    public void InstantLightFadesFinishInTheSameUpdate()
+    {
+        var package = Fixture();
+        var events = package.Entries[0].Sequences[0].Events;
+        // The first fade consumes the entire preview tick. Both instant fades then have zero time left.
+        foreach (var (level, duration) in new[] { (.7f, (float)AnimationPlayer.StepSeconds), (.4f, 0f), (.2f, 0f) })
+        {
+            var fade = AnimationCatalog.Create(43);
+            fade.SetInt(44, 1); fade.SetFloat(52, level); fade.SetFloat(56, duration); events.Add(fade);
+        }
+        var wait = AnimationCatalog.Create(6); wait.StartMode = 3; wait.Threshold = 1; events.Add(wait);
+        var frame = new AnimationPlayer(Context(package), 0).Step(TestContext.Current.CancellationToken);
+        Assert.Equal(.2f, Assert.Single(frame.Lights).FadePower);
+    }
+
+    [Theory]
+    [InlineData(0f, 1f, .2f, .1, .5f)]
+    [InlineData(.8f, .2f, .4f, .2, .5f)]
+    [InlineData(1f, .3f, 0f, .1, .3f)]
+    public void NamedLightFadePreservesRangeAndHoldsItsEndpoint(float from, float to, float seconds, double at, float expected)
+    {
+        var package = Fixture();
+        var state = AnimationCatalog.Create(4);
+        state.SetInt(44, 1); state.SetInt(48, 8); state.SetInt(52, 1); state.SetFloat(100, 6.5f);
+        var fade = AnimationCatalog.Create(43);
+        fade.SetInt(44, 1); fade.SetFloat(48, from); fade.SetFloat(52, to); fade.SetFloat(56, seconds);
+        var wait = AnimationCatalog.Create(6); wait.StartMode = 3; wait.Threshold = 3;
+        package.Entries[0].Sequences[0].Events.AddRange([state, fade, wait]);
+        AnimationPlayer player = new(Context(package), 0);
+        var light = Assert.Single(player.EvaluateForTest(at).Lights);
+        Assert.Equal(expected, light.FadePower, 4); Assert.Equal(6.5f, light.Range);
+        Assert.Equal(to, Assert.Single(player.EvaluateForTest(1).Lights).FadePower, 4);
+    }
+
+    [Fact]
     public void WriterPreservesOpaqueBytesAndDuplicatedPrimaryUntilEdited()
     {
         var package = Fixture(); package.Entries[0].Bytes[210] = 0xCC;

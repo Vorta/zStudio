@@ -273,10 +273,12 @@ public sealed partial class AnimationCompiler
 
         private AnimationEvent? Event(AnimationItem key)
         {
+            if (key.Key == "LIGHT_FADE" && (compiler.Version != 28 || compiler.Wide))
+                throw key.Error("LIGHT_FADE requires reRECOIL v1 engine support. This export target cannot play it.");
             if (compiler.Version == 39 && key.Key is "DETONATE_WEAPON" or "PUFFER_STATE") return Mw3Event(key);
             (byte Type, int Size)? spec = key.Key switch
             {
-                "SOUND" => (1, 28), "SOUND_NODE" => (2, 72), "EFFECT" => (3, 28), "LIGHT_STATE" => (4, 124), "LIGHT_ANIMATION" => (5, 112),
+                "SOUND" => (1, 28), "SOUND_NODE" => (2, 72), "EFFECT" => (3, 28), "LIGHT_STATE" => (4, 124), "LIGHT_ANIMATION" => (5, 112), "LIGHT_FADE" => (43, 60),
                 "OBJECT_ACTIVE_STATE" => (6, 20), "OBJECT_TRANSLATE_STATE" => (7, 32), "OBJECT_SCALE_STATE" => (8, 28), "OBJECT_ROTATE_STATE" => (9, 32),
                 "OBJECT_MOTION" => (10, 252), "OBJECT_MOTION_FROM_TO" => (11, 144), "OBJECT_MOTION_SI_SCRIPT" => (12, 32),
                 "OBJECT_OPACITY_STATE" => (13, 24), "OBJECT_OPACITY_FROM_TO" => (14, 36), "OBJECT_ADD_CHILD" => (15, 16), "OBJECT_DELETE_CHILD" => (16, 16),
@@ -324,6 +326,20 @@ public sealed partial class AnimationCompiler
                         // The original compiler knew only SATURATED; the misspelled SATURATION in some shipped files had no effect.
                         if (key.Item("SATURATED") is { } saturated) { fields |= 0x100; e.Int(64, saturated.Text() == "TRUE" ? 1 : 0); }
                         e.UInt(48, fields);
+                        break;
+                    }
+                case 43:
+                    {
+                        string light = Bound(Req(key, "NAME"));
+                        float Level(string field)
+                        {
+                            float value = (key.Item(field) ?? throw key.Error($"LIGHT_FADE needs {field}.")).Number();
+                            return value is >= 0 and <= 1 ? value : throw key.Error($"{field} must be between 0 and 1.");
+                        }
+                        float duration = (key.Item("RUN_TIME") ?? throw key.Error("LIGHT_FADE needs RUN_TIME.")).Number();
+                        if (duration < 0) throw key.Error("LIGHT_FADE needs a nonnegative RUN_TIME in seconds.");
+                        e.Text(12, light, 32); e.Int(44, Light(light)); e.Float(48, Level("INTENSITY_FROM"));
+                        e.Float(52, Level("INTENSITY_TO")); e.Float(56, duration);
                         break;
                     }
                 case 5:

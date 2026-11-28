@@ -30,7 +30,7 @@ public static class RgbaPackBuilder
     /// (<see cref="FormatRegistry.MaximumDocumentBytes"/>) is refused first; then each master is decoded, resampled when the
     /// budget reduced it, copied into place and released, so building holds the pack file, one master and its resampled copy.
     /// </summary>
-    public static RgbaPackBuild Build(IReadOnlyList<PackSource> textures, RgbaPackKind kind, uint budgetMegabytes, string fileName, CancellationToken token = default)
+    public static RgbaPackBuild Build(IReadOnlyList<PackSource> textures, RgbaPackKind kind, uint budgetMegabytes, string fileName, CancellationToken token = default, bool fitFileLimit = false)
     {
         token.ThrowIfCancellationRequested();
         if (kind == RgbaPackKind.MissionTextures ? budgetMegabytes == 0 : budgetMegabytes != 0)
@@ -56,9 +56,10 @@ public static class RgbaPackBuilder
         var sizes = kept.Select(t => (t.Width, t.Height)).ToArray();
         long fullSize = sizes.Sum(s => RgbaPack.TexelBytes(s.Width, s.Height));
         List<(string, int, int, int, int)> reduced = [];
-        if (kind == RgbaPackKind.MissionTextures && fullSize > budgetMegabytes * MiB)
+        long budgetBytes = TexelBudget(budgetMegabytes, fitFileLimit, kept.Select(t => t.Name));
+        if (kind == RgbaPackKind.MissionTextures && fullSize > budgetBytes)
         {
-            if (!Fit(sizes, budgetMegabytes * MiB, token))
+            if (!Fit(sizes, budgetBytes, token))
                 warnings.Add($"The textures exceed the {JsonData.ShownText(fileName, 128)} budget of {budgetMegabytes.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} MB even with every side reduced to {MinimumReducedSide} texels.");
             for (int i = 0; i < kept.Count; i++)
                 if (sizes[i] != (kept[i].Width, kept[i].Height)) reduced.Add((kept[i].Name.ToLowerInvariant(), kept[i].Width, kept[i].Height, sizes[i].Width, sizes[i].Height));
@@ -102,16 +103,26 @@ public static class RgbaPackBuilder
     /// as <see cref="Build"/> lays them out and fits them (the same order, the first of a repeated name, <see cref="Fit"/>), from
     /// their sizes alone: for textures whose masters have those sizes, the exact size of the file the build writes.
     /// </summary>
-    public static PackEstimate Estimate(IReadOnlyList<Planned> textures, uint budgetMegabytes, CancellationToken token = default)
+    public static PackEstimate Estimate(IReadOnlyList<Planned> textures, uint budgetMegabytes, CancellationToken token = default, bool fitFileLimit = false)
     {
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
         var kept = textures.OrderBy(t => t.SortKey, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal).Where(t => names.Add(t.Name.ToLowerInvariant())).ToArray();
         var sizes = kept.Select(t => (t.Width, t.Height)).ToArray();
         long authored = sizes.Sum(s => RgbaPack.TexelBytes(s.Width, s.Height));
-        if (budgetMegabytes > 0 && authored > budgetMegabytes * MiB) Fit(sizes, budgetMegabytes * MiB, token);
+        long budgetBytes = TexelBudget(budgetMegabytes, fitFileLimit, kept.Select(t => t.Name));
+        if (budgetMegabytes > 0 && authored > budgetBytes) Fit(sizes, budgetBytes, token);
         long bytes = RgbaPack.HeaderBytes;
         for (int i = 0; i < kept.Length; i++) bytes += RgbaPack.RecordFixedBytes + kept[i].Name.Length + RgbaPack.TexelBytes(sizes[i].Width, sizes[i].Height);
         return new(bytes, kept.Length, Enumerable.Range(0, kept.Length).Count(i => sizes[i] != (kept[i].Width, kept[i].Height)), authored);
+    }
+
+    /// <summary>V1's largest numbered tier must also fit its record directory inside the file-size limit.</summary>
+    private static long TexelBudget(uint megabytes, bool fitFileLimit, IEnumerable<string> names)
+    {
+        long bytes = megabytes * MiB;
+        return fitFileLimit && bytes >= FormatRegistry.MaximumDocumentBytes
+            ? Math.Min(bytes, FormatRegistry.MaximumDocumentBytes - RgbaPack.HeaderBytes - names.Sum(name => (long)RgbaPack.RecordFixedBytes + name.Length))
+            : bytes;
     }
 
     /// <summary>

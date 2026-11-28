@@ -126,8 +126,8 @@ public sealed class ScanTerrainRound7Tests
         foreach (string name in new[] { "rtexture8.zbd", "RTexture16.ZBD", "texture4.zbd", "texturemax.zbd", "rtexture2.zbd", "gamez.zbd", "texture.txt" }) project.Write($"out/m1/{name}");
         // A folder named like a pack is no pack.
         Directory.CreateDirectory(project.Full("out/m1/rtexture32.zbd"));
-        Assert.Equal(["m1/rtexture16.zbd", "m1/rtexture8.zbd", "m1/texture4.zbd", "m1/texturemax.zbd"], BuildProfiles.ShadowingPacks(destination, "m1", ["rtexture2.zbd"], Token));
-        Assert.Equal(4, BuildProfiles.ShadowingPacks(destination, "m1", ["rtexture2.zbd"], 8, Token).Count);
+        Assert.Equal(["m1/rtexture16.zbd", "m1/rtexture8.zbd"], BuildProfiles.ShadowingPacks(destination, "m1", ["rtexture2.zbd"], Token));
+        Assert.Equal(2, BuildProfiles.ShadowingPacks(destination, "m1", ["rtexture2.zbd"], 8, Token).Count);
         var refused = Assert.Throws<IOException>(() => BuildProfiles.ShadowingPacks(destination, "m1", [], 7, Token));
         Assert.Contains("holds more than 7 files and folders", refused.Message);
         Assert.ThrowsAny<OperationCanceledException>(() => BuildProfiles.ShadowingPacks(destination, "m1", [], Canceled));

@@ -104,7 +104,8 @@ public static partial class AnimationCatalog
         new(37,"Screen wave overlay",112,[B("Flags / anchor",12),V("World anchor",16),V("Center X: start/end/rate",28),V("Center Y: start/end/rate",40),F("Near radius (world)",52),F("Far radius (world)",56),V("Radius (pixels): start/end/rate",60),V("Extent: start/end/rate",72),V("Frequency: start/end/rate",84),V("Phase: start/end/rate",96),F("Duration (s)",108)],"Approximate: screen-wave visualization",108),
         new(38,"Game text message",16,[I("Text ID",12)],"Not executed: game message; shown in event trace"),
         new(39,"Marker",16,[I("Marker payload",12,true)]),
-        new(40,"Marker (extended)",12,[])
+        new(40,"Marker (extended)",12,[]),
+        new(43,"Fade light",60,[S("Light name",12),N("Light reference",44,2),F("Initial intensity",48),F("Final intensity",52),F("Duration (s)",56)],"Engine-based",56)
     ];
     public static AnimationEventSpec? Find(int type, uint version = 28) => ForVersion(version).FirstOrDefault(e => e.Type == type);
     public static AnimationEvent Create(byte type, uint version = 28)
@@ -112,6 +113,7 @@ public static partial class AnimationCatalog
         var spec = Find(type, version) ?? throw new InvalidDataException("Unknown event type for this animation version.");
         AnimationEvent ev = new(new byte[spec.Size]) { Version = version }; ev.Bytes[0] = type; ev.StartMode = 1; ev.SetInt(4, spec.Size);
         if (spec.DurationOffset >= 0) ev.SetFloat(spec.DurationOffset, 1);
+        if (type == 43) ev.SetFloat(52, 1);
         if (type == 6) ev.SetInt(12, 1);
         if (type == 8) ev.SetVector(12, Vector3.One);
         if (type == 10) { ev.SetShort(240, -1); if (version == 39) { ev.SetShort(280, -1); ev.SetShort(320, -1); } }

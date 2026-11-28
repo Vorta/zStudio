@@ -10,7 +10,7 @@ namespace zStudio.Desktop;
 
 /// <summary>
 /// The Export ZBD files window's mission × file grid: one row per mission, one column per kind of file under the map files,
-/// rtexture, texture and rgbatexture sections, with a tri-state box for each section, column, mission and All missions. The header rows
+/// map, rtexture and true-color sections, with a tri-state box for each section, column, mission and All missions. The header rows
 /// and the mission column stay while the body scrolls. One tab stop; the arrows move inside, skipping cells without a file
 /// (design/export-zbd-files.md §4, §8). After the last section a tail column, empty in every row and never a stop, gives
 /// that section's header box room for its label (design/export-zbd-files-rgba.md §3).
@@ -54,8 +54,8 @@ internal sealed class SourceExportGrid : Grid
     /// </summary>
     private static string AbsentTip(SourceExportSet mission, SourceExportKind kind)
     {
-        if (kind.Section == SourceExportSelection.RgbaSection && !kind.Automatic
-            && mission.Files.FirstOrDefault(f => f.Kind == SourceExportSelection.FullSizeKind) is { BudgetMegabytes: long full } fullPack
+        if (SourceExportSelection.IsTrueColorSection(kind.Section) && !kind.Automatic
+            && mission.Files.FirstOrDefault(f => f.Section == kind.Section && f.FullSize) is { BudgetMegabytes: long full } fullPack
             && Core.Sources.BuildProfiles.RgbaTextureMegabytes(kind.Kind) is long tier)
         {
             string file = fullPack.Path[(fullPack.Path.LastIndexOf('/') + 1)..];
@@ -63,14 +63,14 @@ internal sealed class SourceExportGrid : Grid
                 : tier == full ? $"{mission.Name}'s {kind.Kind} is its full-size pack, in the full column"
                 : $"{mission.Name}'s {kind.Kind} would equal a larger tier, so the export leaves it out";
         }
-        return $"The project builds no {(!kind.Automatic ? kind.Kind : kind.Section == SourceExportSelection.RgbaSection ? "full-size 32-bit pack" : "automatic pack")} for {mission.Name}";
+        return $"The project builds no {(!kind.Automatic ? kind.Kind : SourceExportSelection.IsTrueColorSection(kind.Section) ? "full-size 32-bit pack" : "automatic pack")} for {mission.Name}";
     }
     /// <summary>A column label's tooltip: what the column's files are; the world and animations in the format of <paramref name="target"/>.</summary>
     private static string ColumnTip(SourceExportKind kind, Core.Sources.ExportTarget target)
     {
-        if (kind.Section == SourceExportSelection.RgbaSection)
-            return kind.Automatic ? "Each mission's full-size 32-bit pack: rgbatexture<N>.zbd, N the smallest tier (MB) that holds every texture at its authored size"
-                : $"{kind.Kind}: the 32-bit pack reRECOIL v2 opens with {Core.Sources.BuildProfiles.RgbaTextureMegabytes(kind.Kind)} MB of texture memory, textures reduced to fit";
+        if (SourceExportSelection.IsTrueColorSection(kind.Section))
+            return kind.Automatic ? $"Each mission's full-size 32-bit pack: {Core.Sources.BuildProfiles.RgbaTexturePattern(target)}, N the smallest tier (MB) that holds every texture at its authored size"
+                : $"{kind.Kind}: the {Core.Sources.BuildProfiles.RgbaTextureMegabytes(kind.Kind)} MB texture tier for {SourceExportSelection.Game(target)}. Textures keep their authored size when they fit.";
         bool v2 = target == Core.Sources.ExportTarget.V2;
         return kind.Automatic ? "The automatic 16-bit Direct3D pack: rtexture<N>.zbd, N the MB its textures need"
             : kind.Kind.Equals("gamez.zbd", StringComparison.OrdinalIgnoreCase) ? $"gamez.zbd: the world, version {(v2 ? 200 : 15)}"
@@ -140,7 +140,8 @@ internal sealed class SourceExportGrid : Grid
             {
                 SourceExportSelection.HardwareSection => "16-bit Direct3D texture pack (rtexture)",
                 SourceExportSelection.RgbaSection => "32-bit texture pack (rgbatexture)",
-                _ => "16-bit software-renderer texture pack (texture)",
+                SourceExportSelection.RgbSection => "32-bit texture pack (rtexture<N>.rgb.zbd)",
+                _ => "map file",
             };
             var box = Box(section, section.Detail.Length > 0 ? $"{section.Label} ({section.Detail}): every {packs}" : $"{section.Label}: gamez, anim and zrdr of every mission",
                 section.Id == SourceExportSelection.MapSection ? "Select or clear the world, animations and resources of every mission" : $"Select or clear every {packs}");
@@ -168,13 +169,13 @@ internal sealed class SourceExportGrid : Grid
         for (int c = 0; c < columns.Count; c++)
         {
             if (columns[c] is not { } kind) continue;
-            bool fullSize = kind.Section == SourceExportSelection.RgbaSection;
-            string name = !kind.Automatic ? kind.Kind : fullSize ? "The full-size rgbatexture pack" : "The automatic rtexture pack";
+            bool fullSize = SourceExportSelection.IsTrueColorSection(kind.Section);
+            string name = !kind.Automatic ? kind.Kind : fullSize ? "The full-size 32-bit pack" : "The automatic rtexture pack";
             TextBlock label = new() { Text = kind.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, LineHeight = 14,
                 ToolTip = ColumnTip(kind, model.Target), Background = Brushes.Transparent };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
             SetColumn(label, c); SetRow(label, 1); header.Children.Add(label);
-            // A 32-bit tier's own column holds its file only where the mission's full-size tier is larger: name and help say so.
+            // V2 moves each mission's largest tier into the full column.
             bool belowFull = kind.Section == SourceExportSelection.RgbaSection && !kind.Automatic;
             var box = Box(kind, belowFull ? $"{name} below each mission's full-size tier" : $"{name} in every mission",
                 belowFull ? $"{name} in every mission that builds it below its full-size tier" : $"{name} in every mission that builds it");

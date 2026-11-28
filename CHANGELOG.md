@@ -2,6 +2,13 @@
 
 Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active development. Release tags and downloadable archives use the same version.
 
+## 0.13.5 — 2026-11-28
+
+- Export Direct3D 16-bit and 32-bit textures for reRECOIL v1. The export window and MCP offer numbered 64, 128, 256 and 512 MiB packs named `rtexture<N>.rgb.zbd`. A map whose textures fit at their authored sizes in 64 MiB needs only `rtexture64.rgb.zbd`.
+- Export true-color menus, HUD images and bitmap fonts to `image.rgb.zbd`, and the high-quality sound bank to `sounds.zbd`, for reRECOIL v1.
+- Author, preview and export `LIGHT_FADE` events for reRECOIL v1. Set a named light's starting intensity, ending intensity and fade duration in the animation editor.
+- The v1 exporter now targets reRECOIL 1.0.9.0. For the original retail game, including its software-renderer packs and medium- and low-quality sound banks, use [zStudio v0.13.3](https://github.com/Vorta/zStudio/releases/tag/v0.13.3).
+
 ## 0.13.3 — 2026-11-27
 
 - Added **Activation radius** to AI vehicles in RECOIL source maps. The button on a vehicle's World tree row, or in the new **Activation** section of its card, draws a ring at the horizontal distance at which the player wakes the vehicle, in its network's colour. The same button on the **AI Vehicles** row shows or hides the rings of every vehicle on the shown difficulty at once.

@@ -14,6 +14,23 @@ public sealed class AnimationCompilerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void FadeUsesAnAnimationLightReferenceAndRequiresV1EngineSupport()
+    {
+        const string root = "data/m1/zrdr/anim.zad";
+        string source = "ANIMATION_DEFINITIONS ( ANIMATION_LIST ( ANIMATION_DEFINITION ( NAME ( gate ) SEQUENCE_DEFINITION ( " +
+            "LIGHT_STATE ( NAME ( lamp ) ) LIGHT_FADE ( NAME ( lamp ) INTENSITY_FROM ( 0.8 ) INTENSITY_TO ( 0.2 ) RUN_TIME ( 0.4 ) ) ) ) ) )";
+        var files = new MemoryFiles(new() { [root] = Encoding.ASCII.GetBytes(source) });
+        var compiled = AnimationCompiler.Compile(files, root, ["gate"], Token);
+        var events = AnimationPackage.Read(compiled.Bytes, Token).Entries[1].Sequences[0].Events;
+        Assert.Equal(43, events[1].Type);
+        Assert.Equal(events[0].I32(44), events[1].I32(44));
+        Assert.Equal((.8f, .2f, .4f), (events[1].F32(48), events[1].F32(52), events[1].F32(56)));
+        var ex = Assert.Throws<InvalidDataException>(() => AnimationCompiler.Compile(files, root, ["gate"], null,
+            FormatRegistry.MaximumDocumentBytes, Token, format: AnimationPackage.WideFormat));
+        Assert.Contains("LIGHT_FADE", ex.Message);
+    }
+
     [Theory]
     [InlineData("ANIMATION_OFFSET", 1)]
     [InlineData("SEQUENCE_OFFSET", 2)]

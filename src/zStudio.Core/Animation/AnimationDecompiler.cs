@@ -92,7 +92,7 @@ public static class AnimationDecompiler
 
         private static string Keyword(byte type) => type switch
         {
-            1 => "SOUND", 2 => "SOUND_NODE", 3 => "EFFECT", 4 => "LIGHT_STATE", 5 => "LIGHT_ANIMATION", 6 => "OBJECT_ACTIVE_STATE",
+            1 => "SOUND", 2 => "SOUND_NODE", 3 => "EFFECT", 4 => "LIGHT_STATE", 5 => "LIGHT_ANIMATION", 43 => "LIGHT_FADE", 6 => "OBJECT_ACTIVE_STATE",
             7 => "OBJECT_TRANSLATE_STATE", 8 => "OBJECT_SCALE_STATE", 9 => "OBJECT_ROTATE_STATE", 10 => "OBJECT_MOTION", 11 => "OBJECT_MOTION_FROM_TO",
             12 => "OBJECT_MOTION_SI_SCRIPT", 13 => "OBJECT_OPACITY_STATE", 14 => "OBJECT_OPACITY_FROM_TO", 15 => "OBJECT_ADD_CHILD", 16 => "OBJECT_DELETE_CHILD",
             17 => "OBJECT_CYCLE_TEXTURE", 18 => "OBJECT_CONNECTOR", 19 => "CALL_OBJECT_CONNECTOR", 20 => "CAMERA_STATE", 21 => "CAMERA_FROM_TO",
@@ -127,6 +127,8 @@ public static class AnimationDecompiler
                         if ((fields & 0x100) != 0) Key(p, "SATURATED", S(e.I32(64) != 0 ? "TRUE" : "FALSE"));
                         break;
                     }
+                case 43:
+                    Key(p, "NAME", S(e.Text(12))); Key(p, "INTENSITY_FROM", F(e.F32(48))); Key(p, "INTENSITY_TO", F(e.F32(52))); Key(p, "RUN_TIME", F(e.F32(56))); break;
                 case 5: Key(p, "NAME", S(e.Text(12))); Key(p, "RANGE", F(e.F32(48)), F(e.F32(52)), F(e.F32(56)), F(e.F32(60))); RunTime(p, e.F32(108)); break;
                 case 6: Key(p, "NAME", S(Node(e.I16(16)))); Key(p, "STATE", S(e.I32(12) != 0 ? "ACTIVE" : "INACTIVE")); break;
                 case 7:

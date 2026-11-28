@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using zStudio.Core.Formats;
+using zStudio.Core.Sources;
 
 namespace zStudio.Core;
 
@@ -59,7 +60,7 @@ public sealed class AssetResolver : IDisposable
     {
         inventory.Path(context.Length);
         string directory = Path.GetDirectoryName(context)!;
-        List<(string Path, int Priority)> paths = []; HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<(string Path, int Priority, string SortPath)> paths = []; HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in ResourceDirectories(context, inventory))
             foreach (string path in inventory.Files(folder, sort: false))
             {
@@ -67,9 +68,27 @@ public sealed class AssetResolver : IDisposable
                 string name = Path.GetFileName(path);
                 if (!Path.GetDirectoryName(path)!.Equals(directory, StringComparison.OrdinalIgnoreCase) && !name.Contains("image", StringComparison.OrdinalIgnoreCase) && !name.Contains("mechtex", StringComparison.OrdinalIgnoreCase)) continue;
                 if (seen.Add(path) && FormatRegistry.Probe(path).Family == FormatFamily.TexturePack)
-                { inventory.Rows(1); paths.Add((path, PackPriority(Path.GetFileNameWithoutExtension(path)))); }
+                {
+                    inventory.Rows(1);
+                    string sortPath = path;
+                    // Compiled previews use the first pack containing a name. Keep v1's existing lookup
+                    // order across the rename, including folders with several copies of the same artwork.
+                    if (name.EndsWith(".rgb.zbd", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string? key = name.Equals("image.rgb.zbd", StringComparison.OrdinalIgnoreCase) ? "rgbaimage.zbd"
+                            : BuildProfiles.RgbaTextureMegabytes(name, ExportTarget.V1) is long tier ? $"rgbtexture{tier}.zbd" : null;
+                        if (key != null) { inventory.Path(path.Length); sortPath = Path.Combine(folder, key); }
+                    }
+                    paths.Add((path, PackPriority(Path.GetFileNameWithoutExtension(name)), sortPath));
+                }
             }
-        inventory.Sort(paths, (a, b) => a.Priority != b.Priority ? b.Priority.CompareTo(a.Priority) : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path), p => p.Path);
+        inventory.Sort(paths, (a, b) =>
+        {
+            if (a.Priority != b.Priority) return b.Priority.CompareTo(a.Priority);
+            int order = StringComparer.OrdinalIgnoreCase.Compare(a.SortPath, b.SortPath);
+            // A partial re-export may leave the former archive beside its replacement.
+            return order != 0 ? order : (b.SortPath != b.Path).CompareTo(a.SortPath != a.Path);
+        }, p => p.Path);
         inventory.Rows(paths.Count); return paths.Select(p => p.Path).ToArray();
     }
     private static int PackPriority(string name)

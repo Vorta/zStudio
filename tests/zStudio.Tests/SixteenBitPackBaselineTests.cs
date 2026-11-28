@@ -33,7 +33,7 @@ public sealed class SixteenBitPackBaselineTests
         fixture.Write("data/m1/textures/wide.png", Png(1024, 1024, (x, y) => ((byte)(x ^ y), (byte)(x >> 2), (byte)(y >> 1), 255)));
         fixture.Write("data/m1/textures/veil.png", Png(1024, 1024, (x, y) => ((byte)(x >> 1), (byte)(x + y), 128, (byte)(y >> 2))));
         fixture.Write("data/m1/textures/haze.png", Png(1024, 1024, (x, y) => (200, (byte)(y >> 2), (byte)(x * 3), (byte)((x + y) >> 3))));
-        string[] packs = ["rtexture2.zbd", "rtexture4.zbd", "rtexture8.zbd", "rtexture16.zbd", "texture2.zbd", "texture4.zbd", "texture6.zbd", "texture8.zbd", "texturemax.zbd"];
+        string[] packs = ["rtexture2.zbd", "rtexture4.zbd", "rtexture8.zbd", "rtexture16.zbd"];
         string[] outputs = ["image.zbd", .. packs.Select(p => $"m1/{p}"), .. packs.Select(p => $"m2/{p}")];
         List<string> digests = [];
         foreach (var dithering in new[] { TextureDithering.None, TextureDithering.Diffusion })
@@ -55,39 +55,19 @@ public sealed class SixteenBitPackBaselineTests
         "None m1/rtexture4.zbd 2a1ded6bbff3561e",
         "None m1/rtexture8.zbd 303242659d3a6669",
         "None m1/rtexture16.zbd 465aea1c204d3b7b",
-        "None m1/texture2.zbd 7125a947f9c71798",
-        "None m1/texture4.zbd 4e6575e39543338f",
-        "None m1/texture6.zbd 03066333f1640422",
-        "None m1/texture8.zbd 03066333f1640422",
-        "None m1/texturemax.zbd 03066333f1640422",
         "None m2/rtexture2.zbd a071f2294938f082",
         "None m2/rtexture4.zbd a071f2294938f082",
         "None m2/rtexture8.zbd a071f2294938f082",
         "None m2/rtexture16.zbd a071f2294938f082",
-        "None m2/texture2.zbd f39df4cd02e0d1a9",
-        "None m2/texture4.zbd f39df4cd02e0d1a9",
-        "None m2/texture6.zbd f39df4cd02e0d1a9",
-        "None m2/texture8.zbd f39df4cd02e0d1a9",
-        "None m2/texturemax.zbd f39df4cd02e0d1a9",
         "Diffusion image.zbd 1ce5f9124fe46a9c",
         "Diffusion m1/rtexture2.zbd 3a2a8d8617c6e109",
         "Diffusion m1/rtexture4.zbd 3a2a8d8617c6e109",
         "Diffusion m1/rtexture8.zbd e61dad7c0eb37f0d",
         "Diffusion m1/rtexture16.zbd 9be84d5d6895566a",
-        "Diffusion m1/texture2.zbd 895cad9dc7e63d47",
-        "Diffusion m1/texture4.zbd c943d04e8c9aff44",
-        "Diffusion m1/texture6.zbd 8dd8892ea323dcb5",
-        "Diffusion m1/texture8.zbd 8dd8892ea323dcb5",
-        "Diffusion m1/texturemax.zbd 8dd8892ea323dcb5",
         "Diffusion m2/rtexture2.zbd 5e0ad3876859bde5",
         "Diffusion m2/rtexture4.zbd 5e0ad3876859bde5",
         "Diffusion m2/rtexture8.zbd 5e0ad3876859bde5",
         "Diffusion m2/rtexture16.zbd 5e0ad3876859bde5",
-        "Diffusion m2/texture2.zbd 400d16741f341e68",
-        "Diffusion m2/texture4.zbd 400d16741f341e68",
-        "Diffusion m2/texture6.zbd 400d16741f341e68",
-        "Diffusion m2/texture8.zbd 400d16741f341e68",
-        "Diffusion m2/texturemax.zbd 400d16741f341e68"
     ]);
 
     private static byte[] Png(int width, int height, Func<int, int, (byte R, byte G, byte B, byte A)> pixel)
