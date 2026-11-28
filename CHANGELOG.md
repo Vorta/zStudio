@@ -2,11 +2,12 @@
 
 Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active development. Release tags and downloadable archives use the same version.
 
-## 0.13.4 — Unreleased
+## 0.13.5 — 2026-11-28
 
-- Added `LIGHT_FADE` to author, preview, and export timed animation-light intensity changes for reRECOIL v1.
-
-- The reRECOIL v1 export offers Direct3D 16-bit and Direct3D 32-bit packs. The true-color mission packs use `rtexture<N>.rgb.zbd` in numbered 64, 128, 256 and 512 MiB tiers. Each map offers only the tiers needed for its authored textures. Menus, HUD images and bitmap fonts use `image.rgb.zbd`. The target exports the high-quality sound bank as `sounds.zbd`.
+- Export Direct3D 16-bit and 32-bit textures for reRECOIL v1. The export window and MCP offer numbered 64, 128, 256 and 512 MiB packs named `rtexture<N>.rgb.zbd`. A map whose textures fit at their authored sizes in 64 MiB needs only `rtexture64.rgb.zbd`.
+- Export true-color menus, HUD images and bitmap fonts to `image.rgb.zbd`, and the high-quality sound bank to `sounds.zbd`, for reRECOIL v1.
+- Author, preview and export `LIGHT_FADE` events for reRECOIL v1. Set a named light's starting intensity, ending intensity and fade duration in the animation editor.
+- The v1 exporter now targets reRECOIL 1.0.9.0. For the original retail game, including its software-renderer packs and medium- and low-quality sound banks, use [zStudio v0.13.3](https://github.com/Vorta/zStudio/releases/tag/v0.13.3).
 
 ## 0.13.3 — 2026-11-27
 
