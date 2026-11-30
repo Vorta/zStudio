@@ -52,6 +52,7 @@ public static class ExportTargets
     {
         if (output.Game == GameVariant.MechWarrior3 || target == ExportTarget.Mw3)
             return output.Game == GameVariant.MechWarrior3 && target == ExportTarget.Mw3;
+        if (output.OnlyTarget is { } owner && owner != target) return false;
         if (output.Pack is { Kind: TexturePackKind.Rgba } pack)
             return BuildProfiles.LoadableRgbaMegabytes(pack.FileName, target) != null;
         if (output.Pack is { Kind: TexturePackKind.RgbaInterface } images)

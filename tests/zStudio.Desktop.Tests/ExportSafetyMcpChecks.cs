@@ -116,13 +116,13 @@ internal static class ExportSafetyMcpChecks
         const string model = "data/m1/models/m1.gltf", definition = "data/m1/zrdr/gates.zad";
         byte[] original = File.ReadAllBytes(fixture.Path(model)); fixture.Write(model, "invalid JSON");
         await main.ViewModel.OpenRootAsync(fixture.Project, token);
-        var check = await job("source_export", new() { ["target"] = "v1", ["outputs"] = new[] { "m1/rtexture16.zbd" } }, "completed");
+        var check = await job("source_export", new() { ["target"] = "v1", ["outputs"] = new[] { "m1/rtexture6.zbd" } }, "completed");
         Assert.Equal(1, check["failed"]!.GetValue<int>());
-        var gui = await main.ExportSourceProjectAsync(null, ["m1/rtexture16.zbd"], false, token, target: ExportTarget.V1);
+        var gui = await main.ExportSourceProjectAsync(null, ["m1/rtexture6.zbd"], false, token, target: ExportTarget.V1);
         Assert.Equal(1, gui.Failed);
         Assert.Contains(main.ViewModel.Problems, p => p.Severity == "Error" && p.Message.Contains("world does not assemble", StringComparison.Ordinal));
         string destination = Path.Combine(fixture.Root, "export");
-        await job("source_export", new() { ["target"] = "v1", ["destination"] = destination, ["outputs"] = new[] { "m1/rtexture16.zbd" } }, "failed");
+        await job("source_export", new() { ["target"] = "v1", ["destination"] = destination, ["outputs"] = new[] { "m1/rtexture6.zbd" } }, "failed");
         Assert.Empty(Directory.GetFileSystemEntries(destination));
         fixture.Write(model, original);
         byte[] definitions = File.ReadAllBytes(fixture.Path(definition)); File.Delete(fixture.Path(definition));
@@ -211,10 +211,14 @@ internal static class ExportSafetyMcpChecks
         string[] estimated = [.. items.Where(r => r!["estimatedBytes"] != null && r["path"]!.GetValue<string>() is var p && (p.StartsWith("m1/", StringComparison.Ordinal) || !p.Contains('/'))).Select(r => r!["path"]!.GetValue<string>())];
         Assert.Contains("m1/rtexture2.zbd", estimated); Assert.Contains("m1/rtexture64.rgb.zbd", estimated); Assert.Contains("image.zbd", estimated);
         string everyPack = Path.Combine(fixture.Root, "export-packs");
-        // The 16-bit packs for v1, the 32-bit ones for v2, into one folder.
-        string[] thirtyTwoBit = [.. estimated.Where(p => Path.GetFileName(p).StartsWith("rgba", StringComparison.Ordinal))];
-        Assert.True((await job("source_export", new() { ["target"] = "v1", ["destination"] = everyPack, ["outputs"] = estimated.Except(thirtyTwoBit).ToArray() }, "completed"))["written"]!.GetValue<bool>());
-        Assert.True((await job("source_export", new() { ["destination"] = everyPack, ["outputs"] = thirtyTwoBit, ["target"] = "v2" }, "completed"))["written"]!.GetValue<bool>());
+        // Export the v1 selection and then the additional files offered by v2.
+        var v1Paths = v1["outputs"]!["items"]!.AsArray().Select(r => r!["path"]!.GetValue<string>()).Intersect(estimated).ToArray();
+        Assert.Contains("m1/rtexture6.zbd", v1Paths);
+        Assert.DoesNotContain("m1/rtexture16.zbd", v1Paths);
+        Assert.Contains(v1["kinds"]!.AsArray(), k => k!["kind"]!.GetValue<string>() == "rtexture6.zbd" && k["label"]!.GetValue<string>() == "6");
+        string[] v2Only = [.. estimated.Except(v1Paths)];
+        Assert.True((await job("source_export", new() { ["target"] = "v1", ["destination"] = everyPack, ["outputs"] = v1Paths }, "completed"))["written"]!.GetValue<bool>());
+        Assert.True((await job("source_export", new() { ["destination"] = everyPack, ["outputs"] = v2Only, ["target"] = "v2" }, "completed"))["written"]!.GetValue<bool>());
         foreach (string pack in estimated)
             Assert.Equal(new FileInfo(Path.Combine(everyPack, pack)).Length, items.Single(r => r!["path"]!.GetValue<string>() == pack)!["estimatedBytes"]!.GetValue<long>());
         var sixteen = await job("source_export_selection", new() { ["action"] = "clear", ["packs"] = new[] { "direct3d" } }, "completed");

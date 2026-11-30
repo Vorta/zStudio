@@ -88,15 +88,16 @@ internal sealed class SourceExportSelection
                 string name = FileName(output.Path), section = shared ? SharedSection : SectionOf(output, target);
                 // V1 uses the numbered column for a tier whether it holds reduced or authored textures.
                 bool fullColumn = target == ExportTarget.V2 && FullSizeRgba(output);
-                bool named = output.Automatic || fullColumn;
-                string? kind = shared ? null : output.Automatic ? AutomaticKind : fullColumn ? FullSizeKind : name.ToLowerInvariant();
+                bool automaticColumn = target == ExportTarget.V2 && output.Automatic;
+                bool named = automaticColumn || fullColumn;
+                string? kind = shared ? null : automaticColumn ? AutomaticKind : fullColumn ? FullSizeKind : name.ToLowerInvariant();
                 string? format = FormatOf(output), pack = PackOf(output);
                 string key = ChoiceKey(output, target);
                 bool oldFullCleared = target == ExportTarget.V1 && FullSizeRgba(output) && uncheckedPaths.Contains($"{group.Key}/full-size rgbtexture");
                 bool selected = !(format == ThirtyTwoBit && rememberedClear) && !uncheckedPaths.Contains(key) && !oldFullCleared;
                 var file = new SourceExportFile(this, output.Path, group.Key, output.Family, kind, section, Describe(output, group.Key, shared, fullTiers.GetValueOrDefault(group.Key), target), selected)
                 {
-                    Format = format, Pack = pack, ChoiceKey = key, FullSize = output.FullSize, EstimatedBytes = output.Estimate?.Bytes,
+                    Format = format, Pack = pack, ChoiceKey = key, FullSize = output.FullSizeFor(target), EstimatedBytes = output.Estimate?.Bytes,
                     BudgetMegabytes = output.Pack is { Kind: not (TexturePackKind.Interface or TexturePackKind.RgbaInterface), BudgetBytes: long budget } ? budget / MiB : null,
                 };
                 members.Add(file); files.Add(file);
@@ -233,7 +234,7 @@ internal sealed class SourceExportSelection
                 : $"32-bit texture pack with {pack.BudgetBytes / MiB:0.#} MB of texture memory: "
                     + (output.Estimate is { } fitted ? $"{fitted.Reduced:N0} of {fitted.Textures:N0} textures resampled smaller to fit{about}" : "textures resampled smaller to fit")
                     + (fullTier != null ? $". The full-size pack is {fullTier}." : "."),
-            "textures" when output.Pack is { } pack => (output.Automatic
+            "textures" when output.Pack is { } pack => (v2 && output.Automatic
                 ? $"Automatic 16-bit Direct3D pack: every texture at full size, named for the {pack.BudgetBytes / MiB:0.#} MB they need"
                 : $"16-bit Direct3D texture pack for {pack.BudgetBytes / MiB:0.#} MB cards, textures up to {pack.MaximumDimension} texels") + about,
             _ => $"{output.Family} built from {output.Inputs.Count:N0} source files",

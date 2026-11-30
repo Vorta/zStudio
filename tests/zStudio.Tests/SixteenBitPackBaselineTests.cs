@@ -39,7 +39,7 @@ public sealed class SixteenBitPackBaselineTests
         foreach (var dithering in new[] { TextureDithering.None, TextureDithering.Diffusion })
         {
             string destination = Path.Combine(fixture.Root, dithering.ToString());
-            var report = await SourceBuilder.ExportAsync(fixture.Project, destination, outputs, token: Token, dithering: dithering);
+            var report = await SourceBuilder.ExportAsync(fixture.Project, destination, outputs, token: Token, dithering: dithering, target: ExportTarget.V2);
             Assert.Equal(0, report.Failed);
             foreach (string output in outputs)
                 digests.Add($"{dithering} {output} {Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(Path.Combine(destination, output), Token)))[..16]}");

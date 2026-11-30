@@ -11,12 +11,18 @@ public sealed record SourceOutputPlan(string Path, string Family, IReadOnlyList<
     public Formats.TexturePackVariant? Pack { get; init; }
     /// <summary>Whether the pack is the automatic one, named for what its textures need (see <see cref="BuildProfiles.AutomaticPack"/>).</summary>
     public bool Automatic { get; init; }
+    /// <summary>Set when only one target offers this mission texture budget.</summary>
+    public ExportTarget? OnlyTarget { get; init; }
     /// <summary>
     /// Whether the export promises this pack's textures at full size: it is the mission's largest Direct3D pack (the
     /// automatic one, or the largest fixed one when none is planned), or its full-size 32-bit tier (see
     /// <see cref="BuildProfiles.RgbaTiers"/>). Its build says which textures its budget had to reduce.
     /// </summary>
     public bool FullSize { get; init; }
+    /// <summary>Whether this target offers the pack as a full-size tier. V1's highest 16-bit tier may be 8 MiB, or capped and reduced.</summary>
+    public bool FullSizeFor(ExportTarget target) => target == ExportTarget.V1 && Pack?.Kind == TexturePackKind.Hardware
+        ? (FullSize || Pack.BudgetBytes == 8L << 20) && Estimate?.Reduced == 0
+        : FullSize;
     /// <summary>
     /// For a texture or image pack, its estimated output size (<see cref="TexturePackBuilder.Estimate"/>,
     /// <see cref="RgbaPackBuilder.Estimate"/>), from the sizes and transparency planning read; null when planning read none
@@ -228,31 +234,39 @@ public static partial class SourceBuilder
             }
             if (hasTextures)
             {
-                List<SourceOutputPlan> packs = [];
-                bool promised = false, planned = false;
                 var sixteenBit = automaticPacks ? PlannedTextures(name, textures, snapshot!, token) : null;
                 PackEstimate? Estimate(TexturePackVariant variant) =>
                     sixteenBit == null ? null : TexturePackBuilder.Estimate(sixteenBit, variant, token);
+                var automaticProfile = BuildProfiles.TexturePacks.Single(p => p.Automatic);
+                long memory = automaticPacks ? PackMemory(root, name, textures, automaticProfile.Variant, snapshot!, token) : 0;
+                var maxV1 = BuildProfiles.AutomaticPack(memory, ExportTarget.V1);
                 foreach (var pack in BuildProfiles.TexturePacks)
                 {
-                    if (!pack.Automatic) { packs.Add(new($"{name}/{pack.File}", "textures", textures) { Pack = pack.Variant with { Dithering = dithering }, Images = images, Estimate = Estimate(pack.Variant) }); continue; }
+                    if (!pack.Automatic)
+                    {
+                        ExportTarget? onlyTarget = pack.File switch
+                        {
+                            "rtexture6.zbd" => ExportTarget.V1,
+                            "rtexture16.zbd" when maxV1?.FileName != pack.File => ExportTarget.V2,
+                            _ => null,
+                        };
+                        AddPlan(new($"{name}/{pack.File}", "textures", textures)
+                        {
+                            Pack = pack.Variant with { Dithering = dithering }, OnlyTarget = onlyTarget, Images = images,
+                            Estimate = Estimate(pack.Variant), FullSize = automaticPacks && pack.File == "rtexture16.zbd" && memory <= pack.BudgetBytes,
+                        });
+                        continue;
+                    }
                     if (!automaticPacks) continue;
-                    promised = true;
                     // The automatic pack is named for the texture memory the mission's textures need at full size.
-                    long memory = PackMemory(root, name, textures, pack.Variant, snapshot!, token);
                     if (BuildProfiles.AutomaticPack(memory) is not { BudgetBytes: long budget } automatic) continue;
-                    planned = true;
-                    packs.Add(new($"{name}/{automatic.FileName}", "textures", textures)
+                    AddPlan(new($"{name}/{automatic.FileName}", "textures", textures)
                     {
                         Pack = automatic with { Dithering = dithering }, Automatic = true, FullSize = true, Images = images, Estimate = Estimate(automatic),
                         Notes = memory > budget
                             ? [$"The {name} textures need {(memory + (1 << 20) - 1) >> 20} MB of texture memory at full size, more than the {budget >> 20} MB the automatic rtexture pack may hold; {automatic.FileName} holds them reduced to fit."] : [],
                     });
                 }
-                // Without an automatic pack the largest fixed one is what modern cards load, so it must hold them at full size.
-                if (promised && !planned && packs.Where(p => p.Pack!.Kind == TexturePackKind.Hardware).MaxBy(p => p.Pack!.BudgetBytes ?? long.MaxValue) is { } largest)
-                    packs[packs.IndexOf(largest)] = largest with { FullSize = true };
-                foreach (var pack in packs) AddPlan(pack);
                 // The 32-bit tiers, named for what the textures take at their authored sizes, like the automatic pack.
                 if (automaticPacks)
                 {
@@ -932,7 +946,7 @@ public static partial class SourceBuilder
         if (!same) throw new InvalidDataException("The project's sources changed while exporting (files were added, removed or renamed, or a texture changed size); nothing was written. Export again.");
     }
     /// <summary>Whether two plans of an output build it the same way: the same path, family, inputs (in order), pack and notes.</summary>
-    internal static bool SamePlan(SourceOutputPlan a, SourceOutputPlan b) => a.Path == b.Path && a.Family == b.Family && a.Pack == b.Pack && a.Automatic == b.Automatic && a.FullSize == b.FullSize
+    internal static bool SamePlan(SourceOutputPlan a, SourceOutputPlan b) => a.Path == b.Path && a.Family == b.Family && a.Pack == b.Pack && a.OnlyTarget == b.OnlyTarget && a.Automatic == b.Automatic && a.FullSize == b.FullSize
         && a.Inputs.SequenceEqual(b.Inputs, StringComparer.Ordinal) && a.Notes.SequenceEqual(b.Notes, StringComparer.Ordinal) && a.Images.SequenceEqual(b.Images, StringComparer.Ordinal);
 
     /// <summary>

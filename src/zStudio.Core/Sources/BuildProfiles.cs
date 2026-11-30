@@ -32,13 +32,13 @@ public static class BuildProfiles
     /// </summary>
     public const int AutomaticMegabytes = 256;
     /// <summary>
-    /// The 16-bit Direct3D packs for both versions. The 2 and 4 MiB tiers cap the side at 256 texels. The larger tiers
+    /// The combined 16-bit export inventory. The 2, 4 and 6 MiB tiers cap the side at 256 texels. The larger tiers
     /// allow 1024 texels, with an automatic pack when the fixed budgets cannot hold all the textures.
     /// </summary>
     public static IReadOnlyList<BuildProfilePack> TexturePacks { get; } =
     [
         new("rtexture2.zbd", 2 * MiB, 256), new("rtexture4.zbd", 4 * MiB, 256),
-        new("rtexture8.zbd", 8 * MiB, 1024), new("rtexture16.zbd", 16 * MiB, 1024),
+        new("rtexture6.zbd", 6 * MiB, 256), new("rtexture8.zbd", 8 * MiB, 1024), new("rtexture16.zbd", 16 * MiB, 1024),
         new(BuildProfilePack.AutomaticFile, AutomaticMegabytes * MiB, 1024),
     ];
 
@@ -46,21 +46,17 @@ public static class BuildProfiles
     /// The automatic Direct3D pack of a mission whose textures need <paramref name="memory"/> bytes of texture memory at full
     /// size, counted as every pack's budget is (<see cref="TexturePackBuilder.StoredBytes"/>): <c>rtexture&lt;N&gt;</c>, N
     /// that memory in MiB rounded up to a power of two and at most <see cref="AutomaticMegabytes"/>. It exists only when it is
-    /// larger than every fixed rtexture pack (the game opens the largest that the card's reported memory allows). Its budget
+    /// larger than the fixed tiers of the selected target (the game opens the largest that the card's reported memory allows). Its budget
     /// is N MiB, so the build reduces the textures only when they need more: above the automatic pack's budget, or with what
     /// an estimate from PNG headers cannot count (textures the world brings from other folders, alpha planes; see
     /// <see cref="SourceBuilder.TextureMemory"/> and <see cref="SourceBuilder.PackMemory"/>).
     /// </summary>
-    public static TexturePackVariant? AutomaticPack(long memory)
+    public static TexturePackVariant? AutomaticPack(long memory, ExportTarget target = ExportTarget.V2)
     {
-        if (TexturePacks.FirstOrDefault(p => p.Automatic) is not { BudgetBytes: long budget } automatic) return null;
-        long largest = TexturePacks.Where(p => !p.Automatic).Select(p => TexturePackVariant.FromFileName(p.File))
-            .Where(v => v is { Kind: TexturePackKind.Hardware }).Select(v => v!.BudgetBytes!.Value / MiB).DefaultIfEmpty(0).Max();
-        long needed = Math.Max(1, (memory + MiB - 1) / MiB), megabytes = 1;
-        while (megabytes < needed) megabytes *= 2;
-        megabytes = Math.Min(megabytes, budget / MiB);
-        if (needed <= largest || megabytes <= largest) return null;
-        return new($"rtexture{megabytes}.zbd", TexturePackKind.Hardware, megabytes * MiB, automatic.MaximumDimension);
+        int megabytes = target == ExportTarget.V1 ? 8 : 16;
+        if (memory <= megabytes * MiB) return null;
+        do { megabytes *= 2; } while (megabytes < AutomaticMegabytes && memory > megabytes * MiB);
+        return new($"rtexture{megabytes}.zbd", TexturePackKind.Hardware, megabytes * MiB, 1024);
     }
 
     /// <summary>The common interface pack retains every PNG's authored dimensions and four color channels.</summary>

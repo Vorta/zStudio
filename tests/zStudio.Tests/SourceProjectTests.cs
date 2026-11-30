@@ -286,10 +286,10 @@ public sealed class SourceProjectTests
         File.Delete(fixture.Path("data/m2/textures/bft/camo.png"));
         fixture.Write("data/common/paint/paint.png", image);
         string exported = Path.Combine(fixture.Root, "zbd");
-        await SourceBuilder.ExportAsync(fixture.Project, exported, ["m2/gamez.zbd", "m2/rtexture16.zbd", "m2/rtexture64.rgb.zbd"], token: Token);
+        await SourceBuilder.ExportAsync(fixture.Project, exported, ["m2/gamez.zbd", "m2/rtexture8.zbd", "m2/rtexture64.rgb.zbd"], token: Token);
         var world = zStudio.Core.Worlds.GameZWorldReader.FromDocument(Open(Path.Combine(exported, "m2", "gamez.zbd")), Token);
         Assert.Contains(world.Textures, t => t.Name == "paint"); Assert.DoesNotContain(world.Textures, t => t.Name == "camo");
-        foreach (string pack in new[] { "rtexture16.zbd", "rtexture64.rgb.zbd" })
+        foreach (string pack in new[] { "rtexture8.zbd", "rtexture64.rgb.zbd" })
         {
             var doc = Open(Path.Combine(exported, "m2", pack));
             Assert.Equal(["paint", "rock"], doc.Assets.Select(a => a.Name).Order());
