@@ -244,12 +244,14 @@ public sealed partial class SceneViewport : UserControl, IDisposable
                 else if (textureNotes++ < 32) notes.Add(new("Warning", $"Missing texture: {PreviewTextureCache.Label(name)}"));
             }
             if (textureNotes > 32) notes.Add(new("Warning", $"{textureNotes - 32} additional texture notices omitted."));
-            var groups = view.Placements.GroupBy(p => (Model: p.ModelIndex, Horizon: backdrop.Contains(p.NodeIndex),
+            var groups = view.Placements.GroupBy(p => (Model: p.ModelIndex, p.Landmark, Horizon: backdrop.Contains(p.NodeIndex),
                 Kind: asset.Kind == AssetKind.World ? WorldSurfaceHighlights.NodeKind(scene, p.NodeIndex) : WorldSurfaceKind.Default,
                 Zone: WorldSurfaceHighlights.NodeZone(scene, p.NodeIndex)))
                 .OrderByDescending(g => g.Key.Horizon).Select(g => new SceneGroup(g.Key.Model, g.Key.Horizon, g.ToArray())).ToArray();
             // Static batches share one render geometry per part, even across transparent placements.
             long copies = geometry.Values.Sum(parts => parts.Sum(GeometryCopyBytes));
+            if (asset.Kind == AssetKind.World && doc.Game == GameVariant.Recoil)
+                copies += geometry.Values.Sum(parts => parts.Sum(p => 16L * p.TrianglePolygons.LongLength));
             // The transient is the picking hierarchy built for one part at a time.
             long pickingScratch = geometry.Values.SelectMany(parts => parts).Select(p => MeshBvh.BuildBytes(p.Indices.LongLength / 3)).DefaultIfEmpty().Max();
             candidateGeometry.Resize(checked(retainedGeometry + copies + pickingScratch + 512L * groups.Length));
@@ -273,6 +275,13 @@ public sealed partial class SceneViewport : UserControl, IDisposable
         staticRenderUnits = packet.RenderUnits;
         staticGeometry = candidateGeometry;
         previewTextures = candidateTextures; publishedTextures = true;
+        if (asset.Kind == AssetKind.World && doc.Game == GameVariant.Recoil)
+        {
+            if (flyMapPath != null && !StringComparer.OrdinalIgnoreCase.Equals(flyMapPath, doc.Path))
+                FlyDrawDistance = FlyFog = true;
+            flyMapPath = doc.Path;
+            ConfigureFlyWorld(scene);
+        }
         Mission = mission; PreviewScene = scene; InspectionSourcePath = doc.Path; VisibleSceneNodes = packet.View.VisibleNodes;
         if (asset.Kind == AssetKind.World) SetAiNetworks(mission?.AiNetworks ?? AiNetworkSnapshot.Empty);
         if (asset.Kind == AssetKind.World) ConfigureHorizon(scene);
@@ -307,7 +316,8 @@ public sealed partial class SceneViewport : UserControl, IDisposable
                 }
                 if (!geometries.TryGetValue(part, out var geometry))
                 {
-                    geometries[part] = geometry = new(part.Positions, part.Indices, part.Normals, part.TextureCoordinates, VertexColors(part, material.DiffuseColor), part.TriangleBackFaces);
+                    geometries[part] = geometry = new(part.Positions, part.Indices, part.Normals, part.TextureCoordinates, VertexColors(part, material.DiffuseColor), part.TriangleBackFaces)
+                    { FlyFaces = asset.Kind == AssetKind.World && doc.Game == GameVariant.Recoil ? FlyFace.Build(part) : [] };
                     staticMeshBounds.Add(geometry, packet.PartBounds[part]);
                 }
                 bool transparent = material.DiffuseColor.Alpha < 1 || part.MaterialIndex >= 0 && part.MaterialIndex < scene.Materials.Count && packet.AlphaTextures.Contains(SceneMaterialSemantics.EffectiveTextureIndex(scene.Materials[part.MaterialIndex]));
@@ -319,6 +329,9 @@ public sealed partial class SceneViewport : UserControl, IDisposable
                     token.ThrowIfCancellationRequested(); if (current != generation) return;
                     MeshNode mesh = new()
                     {
+                        FlySurface = asset.Kind == AssetKind.World && !group.Horizon,
+                        FlyLandmark = instances[0].Landmark,
+                        ReceivesFlyFog = !group.Horizon && (scene.Models[group.Model].Metadata.UInt("flags") & 2) != 0,
                         Geometry = geometry,
                         Material = material,
                         Instances = batch.Select(i => i.Transform).ToList(),
@@ -624,6 +637,7 @@ public sealed partial class SceneViewport : UserControl, IDisposable
         ClearWorldHighlights(); ClearPolygonOverlays();
         ClearAi(); ClearParachutes(); ClearActivationRadii(); ClearAnimationPaths(); ClearOutlines();
         isolatedRoot = null; isolatedMembers = []; hiddenRoots = []; isolatedNodes = []; hiddenNodes = [];
+        flyWorld = null; view.FlyWorld = default;
         horizonNodes.Clear(); Mission = null; PreviewScene = null; InspectionNodes = null; VisibleSceneNodes = new HashSet<int>();
         objectPreviewMeshes = null; objectPreviewBounds = null; objectPreviewOriginals = null; ObjectTransformPreviewNode = null; objectPreviewToken = 0;
         sceneAlphaGroup = null;

@@ -135,6 +135,7 @@ public partial class MainWindow
             WatchPreviewFailures(scene);
             scene.NodeSelected += InspectNode;
             ConfigureAiScene(scene);
+            scene.SetFlyVisibility(previous.FlyDrawDistance, previous.FlyFog);
             ConfigurePickupScene(scene); ConfigureFlyScene(scene);
             SceneHost.Content = scene;
             ApplySceneOptions();

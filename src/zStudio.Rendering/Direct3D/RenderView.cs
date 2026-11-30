@@ -42,6 +42,7 @@ internal interface IRayPicker
 /// </summary>
 internal sealed class RenderView : IRayPicker, INodeOwner, IDisposable
 {
+    internal FlyWorldVisibility FlyWorld { get; set; }
     private static readonly List<WeakReference<RenderView>> views = [];
     private readonly Direct3DView direct;
     private RenderCamera? camera;

@@ -35,7 +35,11 @@ Choose **Flycam** (in a map's Camera group; **Fly camera** in a compiled model o
 | **Space** / **C** | Up / down |
 | Move the mouse | Look around |
 | Wheel | Change speed |
+| **R** | Toggle the RECOIL map’s draw distance |
+| **F** | Toggle the RECOIL map’s opening fog |
 | **Escape** | Return to normal controls |
+
+In a RECOIL map both switches start on. The Flycam banner shows their states and the mission camera’s far distance in game units. A face that crosses the limit stays visible until its last corner reaches the limit. Landmark objects and their children can draw farther. Fog blends into the map’s fog colour with distance and thins with world height. The preview uses the opening fog settings throughout flight. Escape restores the editor view and keeps the switches for the next flight in the same map.
 
 The camera passes through geometry and keeps its speed near and far from surfaces. Switching to another application or replacing the view also ends flight.
 

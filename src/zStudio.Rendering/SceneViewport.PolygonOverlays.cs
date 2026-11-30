@@ -66,7 +66,7 @@ public sealed partial class SceneViewport
 
         // The outline shows exactly where its mesh does: hidden, isolated and moved placements included.
         static LineNode Outline(MeshNode mesh, LineData edges, System.Windows.Media.Color color, double thickness, int depthBias) =>
-            new() { Geometry = edges, Color = color, Thickness = thickness, IsHitTestVisible = false, DepthBias = depthBias, FollowInstancesOf = mesh };
+            new() { IsPolygonOutline = true, Geometry = edges, Color = color, Thickness = thickness, IsHitTestVisible = false, DepthBias = depthBias, FollowInstancesOf = mesh };
     }
     private void RemovePolygonEdges()
     {

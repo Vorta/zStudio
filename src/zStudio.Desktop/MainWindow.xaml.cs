@@ -460,6 +460,7 @@ public partial class MainWindow : Window
                 if (mission != null) { await doc.GetPickupEditsAsync(ViewModel.Resolver, token); await PopulateWorldMissionsAsync(doc, token); }
                 if (mission != null) await PrepareSourceMapSelectionAsync(doc, mission.Scene, mission, token);
                 ConfigureSourceMapPresentation(scene, doc, mission);
+                if (retired != null) scene.SetFlyVisibility(retired.FlyDrawDistance, retired.FlyFog);
                 await scene.ShowAsync(doc.Document, asset, ViewModel.Resolver, PreferredPack, LodCombo.SelectedIndex, token, BackdropEnabled.IsChecked == true, mission); token.ThrowIfCancellationRequested(); ApplySceneOptions(); RefreshZoneToolScene();
                 PublishSourceMapParts(scene, doc);
                 CompleteSceneHandoff();

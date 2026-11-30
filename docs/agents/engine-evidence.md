@@ -32,6 +32,7 @@ Labels: **[B]** byte-matched in the reconstruction; **[BN]** confirmed in the ex
 
 ## Map grid and zones
 
+- **RECOIL distance and fog:** The ordinary far-plane test rejects a whole source polygon when every corner reaches the mission camera’s forward-depth limit. Landmark traversal clears that test for descendants. For fog-receiving models (bit 0x02), the game combines the camera-space X/Z distance ramp with a world-height ramp, fully weighted below the low fog height and clear above the high one. The saved altitude pair stores high first. See the reRECOIL v1 model depth clippers and BuildPolyFogWeights.
 - **Grid:** every mission is 256 × 256-unit cells (M1 16 × 17). A top-level node joins the cell holding its plan-view centre if it overhangs that cell by at most 3 units; otherwise it goes to the world's always-considered overflow list. Cells own terrain/static roots besides world children; a root listed in several cells is one root (duplicate cell-root references collapse; child instancing stays). The horizon is a landmark: never in a cell, never distance-clipped.
 - **Pieces:** shipped terrain and static geometry are pieces with world-space vertices and identity transforms (M1: 337 pieces, 146 placed groups, the horizon, 4,482 triangles; M6 14,148). M1's ocean is 93 two-triangle quads, one per cell.
 - **Cells:** queries search only the cell(s) they touch plus the overflow list (0x443d20), so geometry overhanging into a neighbouring cell is invisible to probes there: cut terrain exactly at cell lines. A cell holds at most 32,767 nodes.

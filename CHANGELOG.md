@@ -4,6 +4,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active devel
 
 ## 0.13.6 — Unreleased
 
+- RECOIL map Flycam previews the mission draw distance and opening fog. Press R or F to toggle either while flying. Landmark scenery remains visible beyond the ordinary draw limit.
+
 - Export the 6 MiB Direct3D texture pack for reRECOIL v1. The export grid shows each 16-bit pack by budget, including the single larger pack a mission needs for MAX.
 
 ## 0.13.5 — 2026-11-28

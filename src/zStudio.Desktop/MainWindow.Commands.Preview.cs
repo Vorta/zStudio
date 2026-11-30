@@ -63,6 +63,7 @@ public partial class MainWindow
                 animation = shownDocument?.SourceWorld != null && HasWorldAnimationTarget ? WorldAnimationCommandState : animation?.PreviewState(), motion = motion?.State,
                 camera = motion?.Viewport.CaptureView() ?? animation?.Viewport.CaptureView() ?? (SceneHost.Visibility == Visibility.Visible ? (retiringScene ?? scene)?.CaptureView() : null),
                 framingSelection = motion?.Viewport.FramingSelection ?? animation?.Viewport.FramingSelection ?? (SceneHost.Visibility == Visibility.Visible ? scene?.FramingSelection : null),
+                flycam = shownAsset?.Kind == AssetKind.World && scene?.HasFlyWorld == true && !sourceAnimationPreview ? new { active = scene.IsFlyActive, drawDistance = scene.FlyDrawDistance, fog = scene.FlyFog, farDistance = scene.FlyFarDistance } : null,
                 ai = AiPreviewState(),
                 sections = SectionPreviewState(),
                 bft = PlayerTankPreviewState(),
@@ -143,6 +144,9 @@ public partial class MainWindow
                 throw new StudioCommandException("busy", "The source scene is being evaluated; change its presentation options when it is ready.");
             var doc = shownDocument!; var asset = shownAsset!;
             var changes = (JsonObject)a["changes"]!;
+            bool changesFly = changes.ContainsKey("flyDrawDistance") || changes.ContainsKey("flyFog");
+            if (changesFly && (scene?.HasFlyWorld != true || sourceAnimationPreview || asset.Kind != AssetKind.World))
+                throw new StudioCommandException("unsupported", "Flycam visibility requires a RECOIL Whole world preview.");
             bool changesAi = changes.Any(p => p.Key is "aiNodes" or "aiThroughGeometry" or "aiNetwork" or "aiSnapshot");
             string? requestedAiNetwork = changes.ContainsKey("aiNetwork") ? Text(changes, "aiNetwork") == "all" ? null : Text(changes, "aiNetwork") : aiNetworkFilter;
             long aiGeneration = aiOptionsGeneration;
@@ -211,7 +215,7 @@ public partial class MainWindow
                 switch(name)
                 {
                     // Publish the highlight only after every requested refresh succeeds.
-                    case "highlight": break;
+                    case "flyDrawDistance": case "flyFog": case "highlight": break;
                     case "aiNodes": case "aiThroughGeometry": case "aiNetwork": case "aiSnapshot": break;
                     case "faceOrientation": FaceOrientation.IsChecked = value!.GetValue<bool>(); ApplySceneOptions(); break;
                     case "textures": TexturesEnabled.IsChecked = value!.GetValue<bool>(); ApplySceneOptions(); break;
@@ -276,6 +280,8 @@ public partial class MainWindow
                 if (changes.ContainsKey("aiNodes") && ShowAllNetworks(Flag(changes, "aiNodes", true))) { ReconcileMasters(); ApplySectionPresentation(); }
             }
             else if (changesAi) SetAiOptions(Flag(changes, "aiNodes", aiVisible), Flag(changes, "aiThroughGeometry", aiThroughGeometry), requestedAiNetwork);
+            if (changesFly)
+                scene!.SetFlyVisibility(Flag(changes, "flyDrawDistance", scene.FlyDrawDistance), Flag(changes, "flyFog", scene.FlyFog));
             return Result(new { preview = previewId, ViewModel.Status });
         });
         RegisterJob(r, "animation_options", "Set an animation preview's presentation and transport. A compiled animation (its isolated preview): map, grid, collision (the flat ground plane), horizon, faceOrientation, followCamera, effects (bool), height (-999..999, the scenario's Height), lod, difficulty (RECOIL only; MW3 uses missions), and the transport's speed (0.25, 0.5, 1, 2), replay, mute, volume. What the run is made of moved to animation_scenario (no aliases): seed, condition, activationOrigin, activationTarget, range, autoRange, playbackRange (its range is animation_scenario inputs range), worldPath, root and phase are refused (code moved) with a pointer to it. A source map in Animation mode: speed (0.25, 0.5, 1, 2), volume, mute, followCamera and replay (also while a source draft is open: they never change the run), effects and playbackRange [start, end] (collision is refused: source maps always use standable terrain); range and autoRange (now playbackRange), the Timing view's keys (animation_timing options) and the scenario's (animation_scenario) are refused with code moved and a pointer. In both, every key and value is checked before any of it applies, so a refused request changes nothing. A compiled Whole world's drop-window player is animation_scenario inputs {player}.", [PreviewParameter,AnimationChanges], false, async (a, _) =>

@@ -84,6 +84,83 @@ internal static class BackFaceChecks
             await CheckOpacityOrder(true, true);
             await CheckOpacityOrder(false, true, horizon: true);
             await CheckOrthographicDepth();
+            await CheckFlyVisibility();
+
+            async Task CheckFlyVisibility()
+            {
+                GameScene scene = new();
+                scene.Materials.Add(new() { ["alpha"] = 255 });
+                Vector3 red = new(255, 0, 0);
+                scene.Models.Add(new(0, [new(-2,-2,0), new(2,-2,0), new(2,2,0), new(-2,2,0)], [], [],
+                    [new(0, 0x104, [0,1,2,3], [], [], []) { Colors = [red,red,red,red] }], new() { ["flags"] = 2 }));
+                scene.Nodes.Add(new(0, "world1", "world", null, [], [1], [], new()
+                {
+                    ["fog_type"] = 1, ["fog_range"] = new JsonObject { ["min"] = 1, ["max"] = 2 },
+                    ["fog_altitude"] = new JsonObject { ["min"] = 6, ["max"] = 3 },
+                    ["fog_color"] = new JsonObject { ["r"] = 0, ["g"] = 1, ["b"] = 0 }
+                }));
+                scene.Nodes.Add(new(1, "parent", "object3d", null, [0], [2], new() { ["flags"] = 4 }, new() { ["flags"] = 8 }));
+                scene.Nodes.Add(new(2, "surface", "object3d", 0, [1], [], new() { ["flags"] = 4 }, new() { ["flags"] = 8 }));
+                scene.Nodes.Add(new(3, "camera1", "camera", null, [], [], [], new() { ["world_index"] = 0, ["clip_far"] = 4 }));
+                foreach (bool landmark in new[] { false, true })
+                {
+                    scene.Nodes[1].Metadata["flags"] = landmark ? 132 : 4;
+                    var world = new AssetDocument(Path.Combine(folder, "visibility.zbd"), new(0, DateTime.MinValue),
+                        new(FormatFamily.GameZ, 15, Recognition.Supported, "fixture"), ReadOnlyMemory<byte>.Empty) { Scene = scene };
+                    var asset = world.Add(AssetKind.World, 0, "Whole world", 0, 0);
+                    await preview.ShowAsync(world, asset, resolver, null, 0, default);
+                    preview.SetNavigationAids(false, false);
+                    preview.RestoreView(new(new(0, 0, 5), new(0, 0, -1), new(0, 1, 0), 45));
+                    preview.SetFly(true);
+                    foreach (bool cutoff in new[] { false, true })
+                    foreach (bool fog in new[] { false, true })
+                    {
+                        preview.SetFlyVisibility(cutoff, fog);
+                        byte[] pixel = new byte[4];
+                        var image = new FormatConvertedBitmap(preview.RenderImage(256, 256), PixelFormats.Bgra32, null, 0);
+                        image.CopyPixels(new Int32Rect(128, 128, 1, 1), pixel, 4, 0);
+                        bool visible = landmark || !cutoff;
+                        Assert.Equal(visible && fog, pixel[1] > pixel[2] + 80);
+                        Assert.Equal(visible && !fog, pixel[2] > pixel[1] + 80);
+                    }
+                    preview.SetFly(false);
+                }
+
+                // A corner on the near side keeps every triangle of the left quad. The separate
+                // green face shares its instance and material but lies wholly beyond the plane.
+                Vector3 green = new(0, 255, 0);
+                scene.Nodes[1].Metadata["flags"] = 4;
+                scene.Models[0] = new(0, [new(-1,-1,2), new(-.15f,-1,0), new(-.15f,1,0), new(-1,1,0),
+                    new(.2f,-1,0), new(1,-1,0), new(1,1,0), new(.2f,1,0)], [], [],
+                    [new(0, 0x104, [0,1,2,3], [], [], []) { Colors = [red,red,red,red] },
+                     new(0, 0x104, [4,5,6,7], [], [], []) { Colors = [green,green,green,green] }], []);
+                var crossing = new AssetDocument(Path.Combine(folder, "crossing.zbd"), new(0, DateTime.MinValue),
+                    new(FormatFamily.GameZ, 15, Recognition.Supported, "fixture"), ReadOnlyMemory<byte>.Empty) { Scene = scene };
+                await preview.ShowAsync(crossing, crossing.Add(AssetKind.World, 0, "Whole world", 0, 0), resolver, null, 0, default);
+                preview.SetNavigationAids(false, false);
+                preview.RestoreView(new(new(0,0,5), new(0,0,-1), new(0,1,0), 45));
+                preview.SetFly(true);
+                var all = CountColors(false);
+                var limited = CountColors(true);
+                Assert.True(all.Red > 100 && all.Green > 100);
+                Assert.Equal(all.Red, limited.Red);
+                Assert.Equal(0, limited.Green);
+                preview.SetFly(false);
+
+                (int Red, int Green) CountColors(bool cutoff)
+                {
+                    preview.SetFlyVisibility(cutoff, false);
+                    byte[] pixels = new byte[256 * 256 * 4];
+                    new FormatConvertedBitmap(preview.RenderImage(256, 256), PixelFormats.Bgra32, null, 0).CopyPixels(pixels, 256 * 4, 0);
+                    int r = 0, g = 0;
+                    for (int i = 0; i < pixels.Length; i += 4)
+                    {
+                        if (pixels[i+2] > pixels[i+1] + 80) r++;
+                        if (pixels[i+1] > pixels[i+2] + 80) g++;
+                    }
+                    return (r, g);
+                }
+            }
 
             async Task CheckOrthographicDepth()
             {

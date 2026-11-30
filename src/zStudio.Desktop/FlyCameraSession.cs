@@ -77,12 +77,22 @@ internal sealed class FlyCameraSession : IDisposable
             End();
             if (savedPointer && window.IsActive) FlyMouseCapture.SetCursorPos(pointerBefore.X, pointerBefore.Y);
         }
-        else
+        else if (!HandleVisibilityKey(scene, key, down, e.IsRepeat, Keyboard.Modifiers))
         {
             if (down) held.Add(key); else held.Remove(key);
             scene.SetFlyMovement(Axis(Key.D, Key.A), Axis(Key.Space, Key.C), Axis(Key.W, Key.S));
         }
         e.Handled = true; return true;
+    }
+
+    /// <summary>One press toggles one world effect; releases and key repeats leave the choice alone.</summary>
+    internal static bool HandleVisibilityKey(SceneViewport scene, Key key, bool down, bool repeat, ModifierKeys modifiers)
+    {
+        if (!scene.IsFlyActive || !scene.HasFlyWorld || modifiers != ModifierKeys.None || key is not (Key.R or Key.F)) return false;
+        if (down && !repeat)
+            scene.SetFlyVisibility(key == Key.R ? !scene.FlyDrawDistance : scene.FlyDrawDistance,
+                key == Key.F ? !scene.FlyFog : scene.FlyFog);
+        return true;
     }
 
     private int Axis(Key positive, Key negative) => (held.Contains(positive) ? 1 : 0) - (held.Contains(negative) ? 1 : 0);

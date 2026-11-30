@@ -18,6 +18,8 @@ internal sealed class SceneRenderer
     private readonly List<Draw> overlay = [];
     private readonly List<(float Depth, int Index)> sortScratch = [];
     private int sequence;
+    private FlyWorldVisibility flyWorld;
+    private Vector4 farPlane;
     private readonly record struct Draw(GeometryNode Node, Matrix4x4 World, int Order, int Sequence);
 
     /// <summary>Whether a node draws itself (its own visibility, flags and guide state; its ancestors are checked by the walk).</summary>
@@ -28,6 +30,9 @@ internal sealed class SceneRenderer
         opaque.Clear(); transparent.Clear(); grids.Clear(); topMost.Clear(); sequence = 0;
         bool orthographic = view.Camera is OrthographicRenderCamera;
         Vector3? parallelForward = orthographic ? Vector3.Normalize(look) : null;
+        flyWorld = view.FlyWorld;
+        var forward = Vector3.Normalize(look);
+        farPlane = new(forward, -Vector3.Dot(eye, forward) - flyWorld.Far);
         Collect(view, view.Items, Matrix4x4.Identity, eye, parallelForward);
         // Stable: equal render orders draw horizon materials first (no depth test: nothing drawn before them may be painted over),
         // then keep submission order.
@@ -131,14 +136,14 @@ internal sealed class SceneRenderer
 
     private static bool IsHorizon(GeometryNode node) => node is MeshNode { Material.Horizon: true };
 
-    private static void DrawNode(D3DGraphics g, in Draw draw, bool inTransparentBucket, bool ignoreDepthClip = false)
+    private void DrawNode(D3DGraphics g, in Draw draw, bool inTransparentBucket, bool ignoreDepthClip = false)
     {
         bool depthClip = draw.Node.IsDepthClipEnabled && !ignoreDepthClip;
         if (draw.Node is MeshNode mesh) DrawMesh(g, mesh, draw.World, inTransparentBucket, depthClip);
         else if (draw.Node is LineNode line) DrawLine(g, line, draw.World, depthClip);
     }
 
-    private static void DrawMesh(D3DGraphics g, MeshNode node, Matrix4x4 world, bool transparent, bool depthClip)
+    private void DrawMesh(D3DGraphics g, MeshNode node, Matrix4x4 world, bool transparent, bool depthClip)
     {
         if (node.Material is not { } material || node.Geometry is not { } geometry || geometry.Buffers(g) is not { } buffers) return;
         var instances = node.InstanceStream(g);
@@ -167,6 +172,8 @@ internal sealed class SceneRenderer
             Overlay = material.IsPreview ? material.Overlay.ToVector4() : default,
             Emphasis = new(emphasis.Zone / 255f, emphasis.Strong, emphasis.Weak, (float)emphasis.Mode),
             Params = new(material.IsPreview ? material.Fade : 0, material.VertexColorBlendingFactor, 0, 0),
+            FogColor = node.ReceivesFlyFog ? flyWorld.FogColor : default,
+            FogRange = flyWorld.FogRange,
             Textured = texture != null ? 1u : 0, Unlit = material.Unlit ? 1u : 0
         };
         g.Write(g.ObjectBuffer, constants);
@@ -192,13 +199,52 @@ internal sealed class SceneRenderer
             foreach (var range in geometry.FaceRanges)
             {
                 context.RSSetState(g.Rasterizer(range.ShowBackFace ? CullMode.None : CullMode.Back, node.DepthBias, depthClip));
-                DrawInstances(g, ref constants, node.HeightClip, range.Start, range.Count, instanceOrder ? instance : 0, instanceOrder ? 1 : instanceCount);
+                DrawFaces(g, ref constants, node, geometry, world, false, range.Start, range.Count, instanceOrder ? instance : 0, instanceOrder ? 1 : instanceCount);
             }
         }
-        else DrawInstances(g, ref constants, node.HeightClip, 0, buffers.IndexCount, 0, instances?.Count ?? 1);
+        else DrawFaces(g, ref constants, node, geometry, world, false, 0, buffers.IndexCount, 0, instances?.Count ?? 1);
+
     }
 
-    private static void DrawLine(D3DGraphics g, LineNode node, Matrix4x4 world, bool depthClip)
+    // Most instances are wholly on one side. Share one instanced draw for adjacent inside placements.
+    private void DrawFaces(D3DGraphics g, ref ObjectConstants constants, MeshNode node, MeshData geometry, Matrix4x4 world, bool edges, int firstIndex, int indexCount, int first, int count)
+    {
+        if (flyWorld.Far <= 0 || !node.FlySurface || node.FlyLandmark || geometry.FlyFaces.Length == 0)
+        {
+            DrawInstances(g, ref constants, node.HeightClip, firstIndex, indexCount, first, count);
+            return;
+        }
+        var (min, max) = geometry.Bounds;
+        var center = (min + max) * .5f;
+        var half = (max - min) * .5f;
+        int start = first, end = first + count;
+        for (int i = first; i < end; i++)
+        {
+            var transform = (node.Instances?[i] ?? Matrix4x4.Identity) * world;
+            var plane = Vector4.Transform(farPlane, Matrix4x4.Transpose(transform));
+            float distance = Vector4.Dot(new Vector4(center, 1), plane);
+            float radius = half.X * Math.Abs(plane.X) + half.Y * Math.Abs(plane.Y) + half.Z * Math.Abs(plane.Z);
+            if (distance + radius < 0) continue;
+            if (start < i) DrawInstances(g, ref constants, node.HeightClip, firstIndex, indexCount, start, i - start);
+            start = i + 1;
+            if (distance - radius >= 0) continue;
+            int nextIndex = firstIndex + indexCount, run = firstIndex;
+            foreach (var face in geometry.FlyFaces.AsSpan(edges ? 0 : geometry.FirstFlyFace(firstIndex)))
+            {
+                int firstFaceIndex = edges ? face.FirstVertex * 2 : face.FirstIndex;
+                int endFaceIndex = edges ? face.EndVertex * 2 : face.EndIndex;
+                if (firstFaceIndex >= nextIndex) break;
+                if (face.InRange(geometry.Positions, plane)) continue;
+                int stop = Math.Max(firstIndex, firstFaceIndex);
+                if (run < stop) DrawInstances(g, ref constants, node.HeightClip, run, stop - run, i, 1);
+                run = Math.Min(endFaceIndex, nextIndex);
+            }
+            if (run < nextIndex) DrawInstances(g, ref constants, node.HeightClip, run, nextIndex - run, i, 1);
+        }
+        if (start < end) DrawInstances(g, ref constants, node.HeightClip, firstIndex, indexCount, start, end - start);
+    }
+
+    private void DrawLine(D3DGraphics g, LineNode node, Matrix4x4 world, bool depthClip)
     {
         if (node.Geometry is not { } geometry || geometry.Buffers(g) is not { IndexCount: > 0 } buffers) return;
         var instances = node.InstanceStream(g);
@@ -219,7 +265,9 @@ internal sealed class SceneRenderer
         context.VSSetShader(g.VSLine); context.GSSetShader(g.GSLine); context.PSSetShader(g.PSLine);
         context.RSSetState(g.Rasterizer(CullMode.None, node.DepthBias, depthClip));
         context.OMSetDepthStencilState(g.DepthLessEqualWrite);
-        DrawInstances(g, ref constants, node.FollowInstancesOf?.HeightClip, 0, buffers.IndexCount, 0, instances?.Count ?? 1);
+        if (node.IsPolygonOutline && node.FollowInstancesOf is { Geometry: { } source } mesh)
+            DrawFaces(g, ref constants, mesh, source, world, true, 0, buffers.IndexCount, 0, instances?.Count ?? 1);
+        else DrawInstances(g, ref constants, node.FollowInstancesOf?.HeightClip, 0, buffers.IndexCount, 0, instances?.Count ?? 1);
         context.GSSetShader(null);
     }
 

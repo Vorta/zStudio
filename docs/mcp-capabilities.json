@@ -765,9 +765,11 @@
     {
       "gui": "MainWindow.xaml:FlyChanged",
       "tools": [
-        "zstudio_camera"
+        "zstudio_camera",
+        "zstudio_scene_options",
+        "zstudio_preview_state"
       ],
-      "note": "Agents use camera move/rotate/set without capturing the user's physical mouse."
+      "note": "Agents use camera move/rotate/set and can read and set the RECOIL Flycam draw-distance and fog switches without capturing physical input."
     },
     {
       "gui": "MainWindow.xaml:FrameSceneClick",

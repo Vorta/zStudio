@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Windows.Media.Media3D;
+using zStudio.Core;
 using zStudio.Rendering.Direct3D;
 
 namespace zStudio.Rendering;
@@ -12,6 +14,43 @@ public sealed partial class SceneViewport
     public bool IsFlyActive { get; private set; }
     public double FlySpeed { get; private set; } = 100;
     public event Action? FlyStateChanged;
+    private string? flyMapPath;
+    private FlyWorldVisibility? flyWorld;
+    public bool HasFlyWorld => flyWorld.HasValue;
+    public float? FlyFarDistance => flyWorld is { Far: > 0 } world ? world.Far : null;
+    public bool FlyDrawDistance { get; private set; } = true;
+    public bool FlyFog { get; private set; } = true;
+
+    /// <summary>Resolve the opening mission camera and its linked world from the evaluated map.</summary>
+    internal void ConfigureFlyWorld(GameScene scene)
+    {
+        flyWorld = null;
+        var camera = scene.Nodes.LastOrDefault(n => n.Class == "camera" && n.Name == "camera1");
+        int index = camera?.Data.Int("world_index", -1) ?? -1;
+        if ((uint)index >= scene.Nodes.Count || scene.Nodes[index].Class != "world") return;
+        var data = scene.Nodes[index].Data;
+        var range = data["fog_range"]; var altitude = data["fog_altitude"]; var color = data["fog_color"];
+        float far = camera!.Data.Float("clip_far");
+        // The saved altitude pair stores the high endpoint first.
+        flyWorld = new(float.IsFinite(far) && far > 0 ? far : 0,
+            new(range.Float("min"), range.Float("max"), altitude.Float("min"), altitude.Float("max")),
+            new(color.Float("r"), color.Float("g"), color.Float("b"), data.Int("fog_type") == 0 ? 0 : 1));
+    }
+
+    public void SetFlyVisibility(bool drawDistance, bool fog)
+    {
+        FlyDrawDistance = drawDistance; FlyFog = fog;
+        UpdateFlyVisibility();
+        FlyStateChanged?.Invoke();
+    }
+
+    private void UpdateFlyVisibility()
+    {
+        view.FlyWorld = IsFlyActive && flyWorld is { } world
+            ? world with { Far = FlyDrawDistance ? world.Far : 0, FogColor = FlyFog ? world.FogColor : Vector4.Zero }
+            : default;
+        view.InvalidateRender();
+    }
 
     /// <summary>Checks editing conflicts without changing focus, input capture or scene state.</summary>
     public bool CanStartFly(out string? error)
@@ -51,6 +90,7 @@ public sealed partial class SceneViewport
             orbitPivot = null; navigationReferenceDistance = null;
         }
         IsFlyActive = enabled;
+        UpdateFlyVisibility();
         if (!enabled) RefreshTerrainBrushCursor();
         walkAroundCamera = enabled;
         RebuildActivationRadii(); // The handle hides in Fly.

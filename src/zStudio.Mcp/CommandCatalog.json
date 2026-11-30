@@ -1492,6 +1492,22 @@
             "Properties": null
           },
           {
+            "Name": "flyDrawDistance",
+            "Type": "boolean",
+            "Description": "Apply the RECOIL mission camera limit during Flycam.",
+            "Required": false,
+            "Choices": null,
+            "Properties": null
+          },
+          {
+            "Name": "flyFog",
+            "Type": "boolean",
+            "Description": "Apply the RECOIL world\u0027s opening fog during Flycam.",
+            "Required": false,
+            "Choices": null,
+            "Properties": null
+          },
+          {
             "Name": "aiNetwork",
             "Type": "string",
             "Description": "Whole world: all, or an AI network ID. A specific ID requires aiSnapshot.",
