@@ -2,7 +2,7 @@
 
 Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active development. Release tags and downloadable archives use the same version.
 
-## 0.13.6 — Unreleased
+## 0.13.6 — 2026-12-05
 
 - Place models that use external PNGs anywhere in the source project, including M1’s floodlight with its shared lens flare texture. The map must resolve the referenced PNG.
 
