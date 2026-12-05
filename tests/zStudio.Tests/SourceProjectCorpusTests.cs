@@ -197,7 +197,7 @@ public sealed class SourceProjectCorpusTests
             SourceWorlds.AddModel(edits, "m1", new(new(vehicle.Path, vehicle.Name), definitions.Select(d => d.Path).ToArray()), Token);
             edits.Save(Token);
             string added = Path.Combine(work, "added");
-            var withVehicle = await SourceBuilder.ExportAsync(project, added, ["m1/gamez.zbd", "m1/anim.zbd", "m1/rtexture16.zbd", "m1/rtexture64.rgb.zbd"], token: Token);
+            var withVehicle = await SourceBuilder.ExportAsync(project, added, ["m1/gamez.zbd", "m1/anim.zbd", "m1/rtexture8.zbd", "m1/rtexture64.rgb.zbd"], token: Token);
             Assert.Equal(0, withVehicle.Failed);
             var vehicleWorld = World(Path.Combine(added, "m1", "gamez.zbd"));
             var root = vehicleWorld.Nodes.Single(n => n.Name == vehicle.Name);
@@ -205,7 +205,7 @@ public sealed class SourceProjectCorpusTests
             HashSet<string> textures = new(StringComparer.OrdinalIgnoreCase);
             Collect(root, 0);
             Assert.NotEmpty(textures);
-            foreach (string pack in new[] { "rtexture16.zbd", "rtexture64.rgb.zbd" })
+            foreach (string pack in new[] { "rtexture8.zbd", "rtexture64.rgb.zbd" })
             {
                 var names = FormatRegistry.Default.OpenBytes(pack, File.ReadAllBytes(Path.Combine(added, "m1", pack)), token: Token).Assets.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 Assert.All(textures, t => Assert.Contains(t, names));

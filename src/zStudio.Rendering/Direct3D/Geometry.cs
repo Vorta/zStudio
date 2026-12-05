@@ -33,6 +33,17 @@ internal sealed class MeshData
         FaceRanges = ranges.ToArray();
     }
     public bool[] TriangleBackFaces { get; }
+    internal FlyFace[] FlyFaces { get; init; } = [];
+    internal int FirstFlyFace(int index)
+    {
+        int lo = 0, hi = FlyFaces.Length;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (FlyFaces[mid].EndIndex <= index) lo = mid + 1; else hi = mid;
+        }
+        return lo;
+    }
     internal readonly record struct FaceRange(int Start, int Count, bool ShowBackFace);
     internal FaceRange[] FaceRanges { get; }
 

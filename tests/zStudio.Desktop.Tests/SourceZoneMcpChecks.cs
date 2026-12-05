@@ -19,6 +19,7 @@ internal static class SourceZoneMcpChecks
     internal static async Task Run()
     {
         using SourceWorldFixture fixture = new(); fixture.WriteTerrainDatabase();
+        fixture.Write("gamegen/default.gs", "source m1.gs\r\n");
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90)); var token = deadline.Token;
         MainWindow main = new() { Left = -12000, ShowInTaskbar = false }; main.Show();
         try

@@ -88,7 +88,9 @@ MCP: `zstudio_source_export` (without `destination` it checks; `outputs` selects
 
 ## Texture packs
 
-Each reRECOIL target offers 16-bit and 32-bit Direct3D packs. The game opens the `rtexture<N>.zbd` pack that fits the texture memory the graphics card reports, counting down from it, so the packs decide each machine's texture quality:
+Each reRECOIL target offers 16-bit and 32-bit Direct3D packs. For v1, export `rtexture2.zbd`, `rtexture4.zbd`, `rtexture6.zbd` and `rtexture8.zbd` for the matching 16-bit memory settings. MAX starts at the texture memory reported by the device and searches downward one MiB at a time. When a mission needs more than 8 MiB, zStudio offers one additional numbered pack at the first sufficient budget of 16, 32, 64, 128 or 256 MiB. Above 256 MiB it reduces textures to fit. Each budget has its own column.
+
+For v2, the game opens the `rtexture<N>.zbd` pack that fits the texture memory the graphics card reports, counting down from it, so the packs decide each machine's texture quality:
 
 | Packs | For |
 | --- | --- |

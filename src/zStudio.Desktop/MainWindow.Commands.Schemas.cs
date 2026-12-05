@@ -27,6 +27,8 @@ public partial class MainWindow
         P("bftPrimary", "string", "Source maps: the player tank's primary weapon (preview only; when a map opens, the second listed weapon the mission allows, RFPG in the shipped maps).", false, [.. zStudio.Core.PlayerTankWeapon.Primaries.Select(w => w.Id)]),
         P("bftSecondary", "string", "Source maps: the player tank's secondary weapon, by its pickup catalog name without _WEAPON (preview only; when a map opens, the first listed weapon the mission allows, HEMORTAR in the shipped maps). Beam and fire weapons are refused in sub; choosing sub switches away from one as the game does.", false, [.. zStudio.Core.PlayerTankWeapon.Secondaries.Select(w => w.Id)]),
         P("aiThroughGeometry", "boolean", "Whole world: show AI through scene geometry; false enables depth occlusion."),
+        P("flyDrawDistance", "boolean", "Apply the RECOIL mission camera limit during Flycam."),
+        P("flyFog", "boolean", "Apply the RECOIL world's opening fog during Flycam."),
         P("aiNetwork", "string", "Whole world: all, or an AI network ID. A specific ID requires aiSnapshot."),
         P("aiSnapshot", "string", "Expected AI graph snapshot from preview_state.ai; required with a specific aiNetwork ID."),
         P("highlight", "string", "Whole world only: 50% colour overlays for yellow non-default soils, green CanModify, red ClipTo, combined CanModify/ClipTo (red wins overlap), object (node) zones (grey for any), polygon zones (each polygon's zone set, striped where it has several), or magenta landmarks (never culled, with everything below a landmark object); none restores normal appearance.", false, "none", "nonDefaultSoils", "canModify", "clipTo", "canModifyAndClipTo", "zones", "polygonZones", "landmarks"),

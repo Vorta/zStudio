@@ -42,7 +42,12 @@ public partial class MainWindow
             bool active = flyCamera?.IsActive == true;
             FlyEnabled.IsChecked = active;
             FlyHint.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-            if (active) FlyHintText.Text = $"Fly camera · {scene!.FlySpeed:0.##} units/s\nWASD move · Space/C up/down · Mouse look · Wheel speed · Esc exit";
+            string visibility = scene?.HasFlyWorld == true
+                ? $"R  Draw distance {(scene.FlyDrawDistance ? "On" : "Off")}{(scene.FlyFarDistance is float far ? $" ({far:0.##})" : "")}   ·   F  Map fog {(scene.FlyFog ? "On" : "Off")}"
+                : "";
+            FlyVisibilityHint.Text = visibility;
+            FlyVisibilityHint.Visibility = visibility.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (active) FlyHintText.Text = $"Fly camera · {scene!.FlySpeed:0.##} units/s\nWASD move · Space/C up/down · Mouse look · Wheel speed · Esc exit" + (visibility.Length == 0 ? "" : "\n" + visibility);
             // A source map shows the Flycam banner and an accent frame instead.
             RefreshViewportChips();
         }

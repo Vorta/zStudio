@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Controls.Primitives;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -116,6 +117,25 @@ internal static class WorldHighlightMcpChecks
             Assert.True(buttons[1].IsChecked); Assert.True(buttons[2].IsChecked);
             await Options(new() { ["highlight"] = "none" });
             await Call("scene_options", new() { ["preview"] = Guid.NewGuid().ToString(), ["changes"] = new JsonObject { ["highlight"] = "clipTo" } }, "stale_preview");
+            GameScene flyWorld = new();
+            flyWorld.Nodes.Add(new(0, "world1", "world", null, [], [], [], []));
+            flyWorld.Nodes.Add(new(1, "camera1", "camera", null, [], [], [], new() { ["world_index"] = 0, ["clip_far"] = 600 }));
+            viewport.ConfigureFlyWorld(flyWorld);
+            await Options(new() { ["flyDrawDistance"] = false, ["flyFog"] = true });
+            var fly = (await State())["flycam"]!;
+            Assert.False(fly["active"]!.GetValue<bool>());
+            Assert.False(fly["drawDistance"]!.GetValue<bool>());
+            Assert.True(fly["fog"]!.GetValue<bool>());
+            Assert.Equal(600f, fly["farDistance"]!.GetValue<float>());
+            viewport.SetFly(true);
+            Assert.True(FlyCameraSession.HandleVisibilityKey(viewport, Key.R, true, false, ModifierKeys.None));
+            Assert.True(FlyCameraSession.HandleVisibilityKey(viewport, Key.R, true, true, ModifierKeys.None));
+            Assert.True(FlyCameraSession.HandleVisibilityKey(viewport, Key.R, false, false, ModifierKeys.None));
+            Assert.True(FlyCameraSession.HandleVisibilityKey(viewport, Key.F, true, false, ModifierKeys.None));
+            viewport.SetFly(false);
+            Assert.False(FlyCameraSession.HandleVisibilityKey(viewport, Key.F, true, false, ModifierKeys.None));
+            Assert.True(viewport.FlyDrawDistance);
+            Assert.False(viewport.FlyFog);
             foreach (var kind in new[] { AssetKind.Model, AssetKind.Node, AssetKind.Animation, AssetKind.Texture })
             {
                 Set("shownAsset", source.Add(kind, 0, "Other viewer", 0, 0));

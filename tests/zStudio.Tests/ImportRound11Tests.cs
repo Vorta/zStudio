@@ -168,8 +168,8 @@ public sealed class ImportRound11Tests
         fixture.Write("gamegen/m1.gs", File.ReadAllText(fixture.Path("gamegen/m1.gs")).Replace("\r\nQuit",
             "\r\nFindNode ground\r\nCycleTextureSetOn 3\r\nCycleTextureSetMap rock.png\r\nCycleTextureSetMap surf.png\r\nFindNode missing\r\nCycleTextureSetOn 1\r\nCycleTextureSetMap late.png other.png\r\nQuit"));
         string destination = Path.Combine(fixture.Root, "game");
-        Assert.Equal(0, (await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture16.zbd"], token: Token)).Failed);
-        var pack = FormatRegistry.Default.OpenBytes("rtexture16.zbd", File.ReadAllBytes(Path.Combine(destination, "m1", "rtexture16.zbd")), token: Token);
+        Assert.Equal(0, (await SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture8.zbd"], token: Token)).Failed);
+        var pack = FormatRegistry.Default.OpenBytes("rtexture8.zbd", File.ReadAllBytes(Path.Combine(destination, "m1", "rtexture8.zbd")), token: Token);
         int Word(string name) => System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(pack.Bytes.Span[(int)(pack.Assets.Single(a => a.Name == name).Offset + 14)..]);
         Assert.All(new[] { "rock", "surf", "late" }, name => Assert.Equal(2, Word(name)));
         Assert.Equal(0, Word("other"));
@@ -180,7 +180,7 @@ public sealed class ImportRound11Tests
         root["materials"]![0]!["extras"]![WorldGltf.Key]!["texture"] = "rock";
         root["samplers"] = new JsonArray(new JsonObject { ["wrapS"] = 33071, ["wrapT"] = 10497 }); root["textures"]![0]!["sampler"] = 0;
         fixture.Write(model, root.ToJsonString());
-        var report = await SourceBuilder.CheckAsync(fixture.Project, ["m2/rtexture16.zbd"], token: Token);
+        var report = await SourceBuilder.CheckAsync(fixture.Project, ["m2/rtexture8.zbd"], token: Token);
         Assert.Contains(report.Outputs, o => o.Error?.Contains("edge modes", StringComparison.Ordinal) == true);
     }
 
@@ -189,7 +189,7 @@ public sealed class ImportRound11Tests
     {
         using SourceWorldFixture fixture = new(); fixture.Write("data/m1/models/m1.gltf", "invalid JSON");
         string destination = Path.Combine(fixture.Root, "export");
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture16.zbd"], token: Token));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => SourceBuilder.ExportAsync(fixture.Project, destination, ["m1/rtexture8.zbd"], token: Token));
         Assert.Contains("world does not assemble", error.Message);
         Assert.Empty(Directory.GetFileSystemEntries(destination));
     }

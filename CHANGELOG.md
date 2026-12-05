@@ -2,6 +2,16 @@
 
 Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active development. Release tags and downloadable archives use the same version.
 
+## 0.13.6 — 2026-12-05
+
+- Place models that use external PNGs anywhere in the source project, including M1’s floodlight with its shared lens flare texture. The map must resolve the referenced PNG.
+
+- Paint and erase polygon zones on M2 and other map-owned models used by multiple missions. Every mission that inherits the edited assignment uses the new zones on rebuild.
+
+- RECOIL map Flycam previews the mission draw distance and opening fog. Press R or F to toggle either while flying. Landmark scenery remains visible beyond the ordinary draw limit.
+
+- Export the 6 MiB Direct3D texture pack for reRECOIL v1. The export grid shows each 16-bit pack by budget, including the single larger pack a mission needs for MAX.
+
 ## 0.13.5 — 2026-11-28
 
 - Export Direct3D 16-bit and 32-bit textures for reRECOIL v1. The export window and MCP offer numbered 64, 128, 256 and 512 MiB packs named `rtexture<N>.rgb.zbd`. A map whose textures fit at their authored sizes in 64 MiB needs only `rtexture64.rgb.zbd`.

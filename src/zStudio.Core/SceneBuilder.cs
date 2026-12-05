@@ -3,7 +3,10 @@ using System.Text.Json.Nodes;
 
 namespace zStudio.Core;
 
-public sealed record ScenePlacement(int NodeIndex, int ModelIndex, string Name, Matrix4x4 Transform);
+public sealed record ScenePlacement(int NodeIndex, int ModelIndex, string Name, Matrix4x4 Transform)
+{
+    public bool Landmark { get; init; }
+}
 public sealed record SceneView(IReadOnlyList<ScenePlacement> Placements, IReadOnlyList<Diagnostic> Diagnostics)
 {
     /// <summary>Traversed nodes after ancestor visibility, pending-placement and LOD gates.</summary>
@@ -130,7 +133,7 @@ public static class SceneBuilder
         catch (InvalidDataException ex) when (work.Exhausted)
         { throw new InvalidDataException("Scene traversal exceeds its work budget. Simplify repeated instances or preview a smaller subtree.", ex); }
         return new(placements, diagnostics.Messages.Select(message => new Diagnostic("Warning", message)).ToArray()) { VisibleNodes = visibleNodes };
-        void Visit(int index, Matrix4x4 parent, int depth)
+        void Visit(int index, Matrix4x4 parent, int depth, bool landmark = false)
         {
             token.ThrowIfCancellationRequested();
             work.Reserve(1);
@@ -144,13 +147,14 @@ public static class SceneBuilder
                     (node.Class is not ("object3d" or "lod") || (node.Metadata.UInt("flags") & 4) != 0))) return;
                 if (!includeHidden && index != rootIndex && node.Metadata["preview_pending_placement"]?.GetValue<bool>() == true) return;
                 Matrix4x4 transform = LocalTransform(node) * parent;
+                landmark |= (node.Metadata.UInt("flags") & Worlds.WorldUpdate.LandmarkFlag) != 0;
                 visibleNodes.Add(index);
                 if (node.ModelIndex is int model)
                 {
                     if (model >= 0 && model < scene.Models.Count)
                     {
                         if (placements.Count >= maximumPlacements) { refusing = true; throw new InvalidDataException("Scene instance limit exceeded."); }
-                        placements.Add(new(index, model, node.Name, transform));
+                        placements.Add(new(index, model, node.Name, transform) { Landmark = landmark });
                     }
                     else diagnostics.Add($"Node {index} references missing model {model}.");
                 }
@@ -158,7 +162,7 @@ public static class SceneBuilder
                 // child list. A root can occur in multiple adjacent cells.
                 foreach (int child in Children(node, work))
                 {
-                    if (lods.Includes(index, child, lodLevel)) Visit(child, transform, depth + 1);
+                    if (lods.Includes(index, child, lodLevel)) Visit(child, transform, depth + 1, landmark);
                 }
             }
             // Local malformed data remains inspectable. A descendant's operation-wide refusal

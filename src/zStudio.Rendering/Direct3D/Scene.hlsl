@@ -32,6 +32,8 @@ cbuffer Object : register(b1)
     float4 Params;
     // x textured, y unlit, z flat normals, w world-height clipping.
     uint4 Flags;
+    float4 FogColor;
+    float4 FogRange; // distance start/end, world altitude high/low
 };
 
 Texture2D DiffuseMap : register(t0);
@@ -59,6 +61,7 @@ struct MeshPixel
     float2 uv : TEXCOORD0;
     float4 color : COLOR0;
     float heightDistance : SV_ClipDistance0;
+    noperspective float fog : TEXCOORD1;
 };
 
 // World position p · instance · World; the normal follows the same matrices' 3 × 3 parts (not their inverse transposes).
@@ -73,6 +76,16 @@ MeshPixel VSMesh(MeshVertex input)
     output.uv = input.uv;
     output.color = input.color;
     output.position = mul(output.world, ViewProjection);
+    output.fog = 0;
+    if (FogColor.w != 0)
+    {
+        float3 cam = mul(output.world, View).xyz;
+        // The engine estimates sqrt using the exponent and upper mantissa bits.
+        float distance = asfloat((asuint(dot(cam.xz, cam.xz)) >> 1) + 0x1fc00000);
+        float range = distance <= FogRange.x ? 0 : distance >= FogRange.y ? 1 : (distance - FogRange.x) / (FogRange.y - FogRange.x);
+        float height = output.world.y >= FogRange.z ? 0 : output.world.y <= FogRange.w ? 1 : (FogRange.z - output.world.y) / (FogRange.z - FogRange.w);
+        output.fog = saturate(range * height);
+    }
     output.heightDistance = Flags.w != 0 ? Params.w - output.world.y : 1;
     return output;
 }
@@ -94,6 +107,7 @@ float4 PSPlain(MeshPixel input) : SV_TARGET
         float3 dir = normalize(EyePos - input.world.xyz);
         c.rgb *= clamp(.5 + .5 * abs(dot(dir, SurfaceNormal(input))), 0, 1);
     }
+    c.rgb = lerp(c.rgb, FogColor.rgb, input.fog);
     return c;
 }
 
@@ -109,6 +123,7 @@ float4 Appearance(MeshPixel input, bool vertexTint)
         result.rgb *= saturate(.5 + .5 * abs(dot(eye, SurfaceNormal(input))));
     }
     // A fade of 1 draws nothing (models the polygon zone tool cannot paint); 0 keeps the surface as it is.
+    result.rgb = lerp(result.rgb, FogColor.rgb, input.fog);
     result.a *= 1 - saturate(Params.x);
     return result;
 }

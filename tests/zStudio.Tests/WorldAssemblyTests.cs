@@ -630,7 +630,12 @@ public sealed class WorldAssemblyTests
         Assert.Equal((0, 0), (v1.Failed, v2.Failed));
         Assert.DoesNotContain(v1.Outputs, Software); Assert.Contains(v1.Outputs, o => o.Path == "m1/rtexture64.rgb.zbd");
         Assert.DoesNotContain(v2.Outputs, Software); Assert.Contains(v2.Outputs, o => o.Family == "rgbatextures");
-        Assert.Equal(v1.Outputs.Where(o => o.Family == "textures" && !Software(o)).Select(o => o.Path), v2.Outputs.Where(o => o.Family == "textures").Select(o => o.Path));
+        foreach (var mission in new[] { "m1", "m2" })
+        {
+            string[] Packs(SourceExportReport report) => [.. report.Outputs.Where(o => o.Family == "textures" && o.Path.StartsWith(mission + "/", StringComparison.Ordinal)).Select(o => Path.GetFileName(o.Path))];
+            Assert.Equal(["rtexture2.zbd", "rtexture4.zbd", "rtexture6.zbd", "rtexture8.zbd"], Packs(v1));
+            Assert.Equal(["rtexture2.zbd", "rtexture4.zbd", "rtexture8.zbd", "rtexture16.zbd"], Packs(v2));
+        }
         var refused = await Assert.ThrowsAsync<InvalidDataException>(() => SourceBuilder.CheckAsync(fixture.Project, ["m1/rgbatexture64.zbd"], token: Token, target: ExportTarget.V1));
         Assert.Contains("only target v2", refused.Message);
         // A v2 export notes no software pack left in its destination: reRECOIL v2 never draws one.

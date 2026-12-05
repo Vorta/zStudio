@@ -30,7 +30,7 @@ public static partial class SourceWorlds
         try { return InspectPlacement(workspace, mission, addition, token); }
         catch (InvalidDataException ex)
         {
-            throw new InvalidDataException($"Cannot place {JsonData.ShownText(addition.Model, 1024)} on {JsonData.ShownText(mission, 32)}.\n\n{ex.Message}\n\nWorkspace: {workspace.Root}\nModels: data/common/models/ or data/{mission}/models/\nTextures: data/common/textures/ or data/{mission}/textures/\nSubfolders are allowed. Move misplaced files and update their glTF references; zStudio does not copy assets.", ex);
+            throw new InvalidDataException($"Cannot place {JsonData.ShownText(addition.Model, 1024)} on {JsonData.ShownText(mission, 32)}.\n\n{ex.Message}\n\nWorkspace: {workspace.Root}\nModels: data/common/models/ or data/{mission}/models/ (including subfolders).\nTextures: external project PNGs resolved by the map.", ex);
         }
     }
     private static SourcePlacementAssets InspectPlacement(SourceWorkspace workspace, string mission, SourceModelAddition addition, CancellationToken token)
@@ -41,10 +41,6 @@ public static partial class SourceWorlds
         List<string> problems = [];
         int problemCount = 0;
         void Problem(string text) { problemCount++; if (problems.Count < 32) problems.Add(JsonData.ShownText(text, 1536)); }
-        void Folder(string path, string kind)
-        {
-            if (!IsPlacementFolder(path, mission, kind, game)) Problem($"{path}: move this file into a {kind} folder of this map or the game's common library, then update the glTF reference.");
-        }
         HashSet<string> names = new(StringComparer.Ordinal);
         Dictionary<string, string?> textures = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +57,8 @@ public static partial class SourceWorlds
             token.ThrowIfCancellationRequested();
             if (!seen.Add(path)) continue;
             Reserve(path.Length * 2L + 1);
-            Folder(path, "models");
+            if (!IsPlacementFolder(path, mission, "models", game))
+                Problem($"{path}: choose a model in this map's models folder or the game's common model library.");
             byte[] bytes = workspace.ReadModel(path, token, remaining, GltfDocument.MaximumJsonBytes)
                 ?? throw new InvalidDataException($"Model dependency {path} is missing. Restore it and update the glTF reference.");
             Reserve(bytes.LongLength);
@@ -82,17 +79,13 @@ public static partial class SourceWorlds
                     Reserve(1);
                     var material = primitive.Material;
                     if (material == null) continue;
-                    if (material.EmbeddedImage) { Problem($"{path}, material {material.Name}: embedded images cannot be placed. Export glTF with external PNG textures in data/common/textures/ or data/{mission}/textures/."); continue; }
+                    if (material.EmbeddedImage) { Problem($"{path}, material {material.Name}: embedded images cannot be placed. Export glTF with external PNG textures inside the project."); continue; }
                     string? image = material.ImageUri;
                     string? name = image == null ? material.Extras?[WorldGltf.Key]?["texture"]?.GetValue<string>() : Path.GetFileNameWithoutExtension(image);
                     if (name == null) continue;
                     string? texture = image == null ? null : WorldAssembler.Relative(path, image);
-                    if (texture != null)
-                    {
-                        Folder(texture, "textures");
-                        if (!texture.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || !workspace.Exists(texture, token))
-                            Problem($"{path}, material {material.Name}: {texture} must be an existing external PNG. Save the PNG in an allowed texture folder and update this image URI.");
-                    }
+                    if (texture != null && (!texture.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || !workspace.Exists(texture, token)))
+                        Problem($"{path}, material {material.Name}: {texture} must be an existing external PNG. Update the image URI to point to a PNG in the project.");
                     if (textures.TryGetValue(name, out var other) && other != null && texture != null && !other.Equals(texture, StringComparison.OrdinalIgnoreCase))
                         Problem($"{path}: texture name {name} refers to both {other} and {texture}. Give different textures different filenames and update their image URIs.");
                     else if (texture != null || !textures.ContainsKey(name)) textures[name] = texture;
@@ -110,9 +103,12 @@ public static partial class SourceWorlds
         foreach (var (name, expected) in assets.Textures)
         {
             token.ThrowIfCancellationRequested();
-            if (!built.Textures.TryGetValue(name, out var texture)) throw new InvalidDataException($"Texture {name} has no usable PNG. Put it in data/common/textures/ or data/{built.Mission}/textures/ and update the glTF reference.");
-            if (!IsPlacementFolder(texture.Path, built.Mission, "textures", built.Game) || expected != null && !texture.Path.Equals(expected, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Texture {name}: the map would use {texture.Path}{(expected == null ? "" : $" instead of {expected}")}. Use data/common/textures/ or data/{built.Mission}/textures/; rename conflicting textures and update their glTF references.");
+            if (!built.TextureFiles.TryGetValue(name, out var selected))
+                throw new InvalidDataException($"{built.Mission} could not resolve texture {name}. Check the material reference and the project's PNG files.");
+            if (expected != null && !selected.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Texture {name}: {built.Mission} would use {selected} instead of {expected}. Rename conflicting textures and update their glTF references.");
+            if (!built.Textures.TryGetValue(name, out var texture) || !texture.Path.Equals(selected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Texture {name}: {selected} is not a usable PNG. Check the image file.");
             _ = texture.Decode(token);
         }
     }

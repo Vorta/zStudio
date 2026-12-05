@@ -30,8 +30,8 @@ internal sealed class SourceObjectBrowser : Window
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) panel.RowDefinitions.Add(new() { Height = height });
         void Row(UIElement control, int row) { Grid.SetRow(control, row); panel.Children.Add(control); }
         string folders = commonOnly
-            ? "This group is used by several maps. Choose a model in data/common/models/ with external PNG textures in data/common/textures/. Subfolders are allowed."
-            : $"Choose a model in data/common/models/ or data/{mission}/models/. Its external PNG textures must be in data/common/textures/ or data/{mission}/textures/. Subfolders are allowed.";
+            ? "This group is used by several maps. Choose a model in data/common/models/ or a subfolder. Each affected map must resolve the referenced project PNGs."
+            : $"Choose a model in data/common/models/ or data/{mission}/models/ or a subfolder. External PNG textures can be anywhere in the project if the map resolves the referenced files.";
         Row(new TextBlock { Text = (parentDescription == null ? "" : parentDescription + "\n\n") + folders, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 12) }, 0);
         DockPanel search = new() { Margin = new(0, 0, 0, 8) };
         var browse = new Button { Content = "Browse…", Margin = new(8, 0, 0, 0) };

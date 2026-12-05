@@ -113,8 +113,8 @@ public sealed class SharedTextureSourceTests
         // No predefined inventory at all: a world using only configured subfolders still has packs to build.
         foreach (string name in new[] { "prop01", "caust01" }.Concat(Frames)) File.Delete(f.Path($"data/common/textures/{name}.png"));
         File.Delete(f.Path("data/m1/textures/rock.png"));
-        Assert.Contains(SourceBuilder.Plan(f.Project, token: Token), p => p.Path == "m1/rtexture16.zbd");
-        var subfoldersOnly = await SourceBuilder.CheckAsync(f.Project, ["m1/rtexture16.zbd"], token: Token);
+        Assert.Contains(SourceBuilder.Plan(f.Project, token: Token), p => p.Path == "m1/rtexture8.zbd");
+        var subfoldersOnly = await SourceBuilder.CheckAsync(f.Project, ["m1/rtexture8.zbd"], token: Token);
         Assert.Equal(1, subfoldersOnly.Built);
         // A script reusing a model's URI-only source must not claim the valid texture is missing.
         f.Write("gamegen/m1.gs", (await File.ReadAllTextAsync(f.Path("gamegen/m1.gs"), Token))

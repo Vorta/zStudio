@@ -175,12 +175,12 @@ internal static class SourceProjectMcpChecks
             Assert.Equal(7, otherPlan.SelectedCount); // A matching checked path and new paths stay checked.
             Assert.False(otherPlan.Files.Single(f => f.Path == "zrdr.zbd").IsChecked);
             Assert.Equal(["Shared files", "m1", "m2", "m10"], otherPlan.Groups.Select(g => g.Name));
-            Assert.Equal(["gamez.zbd", "zrdr.zbd", "rtexture2.zbd", "rtexture16.zbd", "automatic rtexture"], otherPlan.Kinds.Select(k => k.Kind));
-            Assert.Equal(["gamez", "zrdr", "2", "16", "auto"], otherPlan.Kinds.Select(k => k.Label));
+            Assert.Equal(["gamez.zbd", "zrdr.zbd", "rtexture2.zbd", "rtexture16.zbd", "rtexture64.zbd"], otherPlan.Kinds.Select(k => k.Kind));
+            Assert.Equal(["gamez", "zrdr", "2", "16", "64"], otherPlan.Kinds.Select(k => k.Label));
             Assert.Equal(["map", "rtexture"], otherPlan.Sections.Select(s => s.Id));
             var m1 = otherPlan.Missions.Single(m => m.Name == "m1"); var rtexture2 = otherPlan.Kinds.Single(k => k.Kind == "rtexture2.zbd");
             Assert.Null(otherPlan.Cell(otherPlan.Missions.Single(m => m.Name == "m10"), otherPlan.Kinds.Single(k => k.Kind == "zrdr.zbd")));
-            Assert.Equal("m2/rtexture64.zbd", otherPlan.Cell(otherPlan.Missions.Single(m => m.Name == "m2"), otherPlan.Kinds.Single(k => k.Automatic))!.Path);
+            Assert.Equal("m2/rtexture64.zbd", otherPlan.Cell(otherPlan.Missions.Single(m => m.Name == "m2"), otherPlan.Kinds.Single(k => k.Kind == "rtexture64.zbd"))!.Path);
             rtexture2.IsChecked = false; // A checked column clears its files.
             Assert.Equal(new bool?[] { false, null, null, null }, new[] { rtexture2.IsChecked, otherPlan.Sections[1].IsChecked, m1.IsChecked, otherPlan.All.IsChecked });
             Assert.Equal("2 of 3", m1.Count);

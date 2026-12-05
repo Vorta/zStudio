@@ -63,6 +63,13 @@ internal static class FlyCameraCheck
                 GetClipCursor(out var clipped);
                 var screen = scene.PointToScreen(new());
                 Require(Math.Abs(clipped.Left - screen.X) <= 1 && Math.Abs(clipped.Top - screen.Y) <= 1, "Cursor confinement does not use the viewport's physical bounds");
+                Require(scene.HasFlyWorld && scene.FlyFarDistance > 0 && scene.FlyDrawDistance && scene.FlyFog, "Mission visibility defaults missing");
+                KeyInput(Key.R, true); KeyInput(Key.R, false);
+                Require(!scene.FlyDrawDistance && scene.FlyFog && session.IsActive, "R must toggle only draw distance during capture");
+                KeyInput(Key.F, true); KeyInput(Key.F, false);
+                Require(!scene.FlyDrawDistance && !scene.FlyFog, "F must toggle fog during capture");
+                Escape(); await Enter();
+                Require(!scene.FlyDrawDistance && !scene.FlyFog, "Flight choices lost on re-entry");
                 double initialSpeed = scene.FlySpeed;
                 var fixedPose = scene.CaptureView();
                 scene.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });

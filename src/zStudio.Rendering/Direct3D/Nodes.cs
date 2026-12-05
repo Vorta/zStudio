@@ -226,6 +226,9 @@ internal sealed class MeshHeightClip
 /// writes unless the material is plain.</summary>
 internal sealed class MeshNode : GeometryNode
 {
+    internal bool ReceivesFlyFog { get; init; }
+    internal bool FlySurface { get; init; }
+    internal bool FlyLandmark { get; init; }
     private MeshData? geometry;
     private PreviewMaterial? material;
     private bool transparent;
@@ -275,6 +278,7 @@ internal sealed class MeshNode : GeometryNode
 /// </summary>
 internal sealed class LineNode : GeometryNode
 {
+    internal bool IsPolygonOutline { get; init; }
     private LineData? geometry;
     private MeshNode? followed;
     private Color color = Colors.Black;

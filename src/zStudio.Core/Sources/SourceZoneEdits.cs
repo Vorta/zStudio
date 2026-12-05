@@ -287,7 +287,7 @@ public static partial class SourceZoneEdits
 
     /// <param name="scanMissions">
     /// Read every other mission's sources to find their uses of the selected assignments (AffectedMissions, SharedSource).
-    /// A polygon zone stroke, limited to the map's own models, checks the other missions' loads itself instead.
+    /// A polygon zone stroke, limited to the map's own models, edits its assignment wherever it is inherited.
     /// </param>
     private static Context Prepare(SourceWorkspace workspace, SourceSceneState build, IReadOnlyList<SourceZoneSelection> selections, CancellationToken token,
         int maximumAssets = MaximumSelectedAssets, bool scanMissions = true)

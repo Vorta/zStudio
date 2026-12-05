@@ -15,7 +15,7 @@ public sealed class BuildProfileTests
     public void ExportsBuildTheShippedPacksAndLargerTiersInEveryMission()
     {
         var packs = BuildProfiles.TexturePacks;
-        Assert.Equal(["rtexture2.zbd", "rtexture4.zbd", "rtexture8.zbd", "rtexture16.zbd", "rtexture*.zbd"], packs.Select(p => p.File));
+        Assert.Equal(["rtexture2.zbd", "rtexture4.zbd", "rtexture6.zbd", "rtexture8.zbd", "rtexture16.zbd", "rtexture*.zbd"], packs.Select(p => p.File));
         foreach (var pack in packs.Where(p => !p.Automatic))
             Assert.Equal(TexturePackVariant.FromFileName(pack.File), pack.Variant);
         // The automatic pack is a Direct3D pack whose budget is the largest pack it makes.
@@ -30,6 +30,10 @@ public sealed class BuildProfileTests
     {
         const long MiB = 1 << 20;
         // Up to the largest fixed pack (rtexture16) nothing is added; above it, N rounds the need up to a power of two.
+        Assert.Null(BuildProfiles.AutomaticPack(8 * MiB, ExportTarget.V1));
+        Assert.Equal("rtexture16.zbd", BuildProfiles.AutomaticPack(8 * MiB + 1, ExportTarget.V1)!.FileName);
+        Assert.Equal("rtexture64.zbd", BuildProfiles.AutomaticPack(45 * MiB, ExportTarget.V1)!.FileName);
+        Assert.Equal("rtexture256.zbd", BuildProfiles.AutomaticPack(300 * MiB, ExportTarget.V1)!.FileName);
         Assert.Null(BuildProfiles.AutomaticPack(16 * MiB));
         var next = BuildProfiles.AutomaticPack(16 * MiB + 1)!;
         // Its budget is what its name holds: the build fits the textures to it only when they need more.
@@ -77,11 +81,25 @@ public sealed class BuildProfileTests
         for (int i = 0; i < 9; i++) fixture.Write($"data/m1/textures/large{i}.png", large);
         var plan = SourceBuilder.Plan(fixture.Project, token: TestContext.Current.CancellationToken);
         var automatic = Assert.Single(plan, p => p.Path == "m1/rtexture32.zbd");
+        Assert.Equal(["m1/rtexture2.zbd", "m1/rtexture4.zbd", "m1/rtexture6.zbd", "m1/rtexture8.zbd", "m1/rtexture32.zbd"],
+            plan.Where(p => ExportTarget.V1.Builds(p) && p.Path.StartsWith("m1/rtexture", StringComparison.Ordinal) && p.Pack?.Kind == TexturePackKind.Hardware).Select(p => p.Path));
+        Assert.Equal(["v2"], ExportTargets.Targets(plan.Single(p => p.Path == "m2/rtexture16.zbd")));
+        Assert.True(plan.Single(p => p.Path == "m2/rtexture8.zbd").FullSizeFor(ExportTarget.V1));
+        Assert.Equal(["v1"], ExportTargets.Targets(plan.Single(p => p.Path == "m1/rtexture6.zbd")));
         Assert.Equal((32L << 20, true), (automatic.Pack!.BudgetBytes!.Value, automatic.Automatic));
-        Assert.Equal(["m2/rtexture2.zbd", "m2/rtexture4.zbd", "m2/rtexture8.zbd", "m2/rtexture16.zbd"], plan.Where(p => p.Pack?.Kind == TexturePackKind.Hardware && p.Path.StartsWith("m2/", StringComparison.Ordinal)).Select(p => p.Path));
+        Assert.Equal(["m2/rtexture2.zbd", "m2/rtexture4.zbd", "m2/rtexture6.zbd", "m2/rtexture8.zbd", "m2/rtexture16.zbd"], plan.Where(p => p.Pack?.Kind == TexturePackKind.Hardware && p.Path.StartsWith("m2/", StringComparison.Ordinal)).Select(p => p.Path));
         // Every mission gets the same fixed Direct3D packs.
         Assert.Equal(plan.Where(p => p.Path.StartsWith("m2/", StringComparison.Ordinal) && p.Family == "textures").Select(p => p.Path[3..]),
             plan.Where(p => p.Path.StartsWith("m1/", StringComparison.Ordinal) && p.Family == "textures" && !p.Automatic).Select(p => p.Path[3..]));
+
+        string sixFolder = Path.Combine(fixture.Root, "six");
+        const string six = "m1/rtexture6.zbd";
+        var sixReport = await SourceBuilder.ExportAsync(fixture.Project, sixFolder, [six], token: Token);
+        Assert.Equal(six, Assert.Single(sixReport.Outputs).Path);
+        var sixPack = FormatRegistry.Default.OpenBytes(six, await File.ReadAllBytesAsync(Path.Combine(sixFolder, six), Token), token: Token);
+        var stored = sixPack.Assets.Select(a => Assert.IsType<TextureInfo>(a.Content)).ToArray();
+        Assert.Contains(sixPack.Assets, a => a.Name == "large0");
+        Assert.InRange(stored.Sum(t => TexturePackBuilder.StoredBytes(t.Width, t.Height, false, t.AlphaOffset > 0)), 1, 6L << 20);
 
         // Exported, it keeps them at full size; a pack left from an earlier export is reported, the one it writes is not.
         string destination = Path.Combine(fixture.Root, "game");
@@ -113,6 +131,7 @@ public sealed class BuildProfileTests
         for (int i = 15; i < 130; i++) fixture.Write($"data/m1/textures/large{i}.png", large);
         var capped = Assert.Single(SourceBuilder.Plan(fixture.Project, token: Token), p => p.Automatic && p.Path.StartsWith("m1/", StringComparison.Ordinal));
         Assert.Equal("m1/rtexture256.zbd", capped.Path);
+        Assert.False(capped.FullSizeFor(ExportTarget.V1));
         Assert.Equal("The m1 textures need 276 MB of texture memory at full size, more than the 256 MB the automatic rtexture pack may hold; rtexture256.zbd holds them reduced to fit.", Assert.Single(capped.Notes));
     }
 
