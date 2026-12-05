@@ -8,21 +8,29 @@ namespace zStudio.Tests;
 public sealed class SourcePlacementAdmissionTests
 {
     [Fact]
-    public async Task CurrentMapNestedAssetsAreAcceptedAndOtherMapsAndTextureShadowingAreRejected()
+    public async Task MapModelCanUseAnotherMapsPngWhenTheBuildResolvesItsExactPath()
     {
         using SourceWorldFixture fixture = new();
         var token = TestContext.Current.CancellationToken;
+        const string image = "data/m1/artwork/camo.png";
+        byte[] png = File.ReadAllBytes(fixture.Path("data/m2/textures/bft/camo.png"));
+        fixture.Write(image, png);
+        File.Delete(fixture.Path("data/m2/textures/bft/camo.png"));
+        var model = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(fixture.Path(fixture.Tank)))!;
+        model["images"]![0]!["uri"] = "../../../m1/artwork/camo.png";
+        fixture.Write(fixture.Tank, model.ToJsonString());
         SourceWorkspace workspace = new(fixture.Project);
         SourceModelAddition addition = new(fixture.Tank, "new_tank", Vector3.Zero);
         Assert.Contains(fixture.Tank, SourceWorlds.Models(workspace, "m2", token).Select(m => m.Path));
         Assert.DoesNotContain(fixture.Tank, SourceWorlds.Models(workspace, "m1", token).Select(m => m.Path));
         string error = Assert.Throws<InvalidDataException>(() => SourceWorlds.ValidatePlacement(workspace, "m1", addition, token)).Message;
-        Assert.Contains("data/m1/models/", error); Assert.Contains("data/m1/textures/", error); Assert.False(workspace.IsDirty);
+        Assert.Contains("data/m1/models/", error); Assert.False(workspace.IsDirty);
         var assets = SourceWorlds.ValidatePlacement(workspace, "m2", addition, token);
         var prepared = workspace.BeginPreparedEdit();
         SourceWorlds.AddModel(prepared.Workspace, "m2", new(addition, []), token);
         var built = await SourceWorlds.LoadSceneAsync(fixture.Project, "m2", prepared.Workspace.Overlay(), token, [addition]);
         SourceWorlds.ValidatePlacementTextures(assets, built, token);
+        Assert.Equal(image, built.Textures["camo"].Path);
         Assert.False(workspace.IsDirty);
         SourceWorlds.AddModel(workspace, "m2", new(addition, []), token); workspace.Save(token);
         var exported = Path.Combine(fixture.Root, "placed-game");
@@ -40,10 +48,16 @@ public sealed class SourcePlacementAdmissionTests
         gltf["meshes"]![0]!["primitives"]!.AsArray().Add(primitive);
         fixture.Write(fixture.Tank, gltf.ToJsonString());
         var merged = SourceWorlds.ValidatePlacement(new(fixture.Project), "m2", addition, token);
-        Assert.Equal("data/m2/textures/bft/camo.png", merged.Textures["camo"]);
-        var shadowed = new SourcePlacementAssets(assets.Names, new Dictionary<string, string?> { ["camo"] = "data/common/textures/camo.png" });
-        Assert.Contains("instead of", Assert.Throws<InvalidDataException>(() => SourceWorlds.ValidatePlacementTextures(shadowed, built, token)).Message);
-        File.Delete(fixture.Path("data/m2/textures/bft/camo.png"));
+        Assert.Equal(image, merged.Textures["camo"]);
+        const string shadow = "data/m2/textures/camo.png";
+        // The build selects this path even though its header prevents it from appearing in the preview texture table.
+        fixture.Write(shadow, new byte[24]);
+        var shadowed = await SourceWorlds.LoadSceneAsync(fixture.Project, "m2", token: token);
+        var conflict = Assert.Throws<InvalidDataException>(() => SourceWorlds.ValidatePlacementTextures(assets, shadowed, token));
+        Assert.Contains(image, conflict.Message);
+        Assert.Contains(shadow, conflict.Message);
+        Assert.False(workspace.IsDirty);
+        File.Delete(fixture.Path(image));
         Assert.Contains("existing external PNG", Assert.Throws<InvalidDataException>(() => SourceWorlds.ValidatePlacement(new(fixture.Project), "m2", addition, token)).Message);
     }
 }

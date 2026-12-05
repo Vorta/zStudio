@@ -174,7 +174,7 @@ public partial class MainWindow
 
     private void RegisterModelPlacementCommands(StudioCommands registry)
     {
-        RegisterJob(registry, "source_world_placement", "Prepare a project glTF object for a source map, preview it at a viewport surface point, confirm one undoable source addition, or cancel. Models and external PNG textures must be in common/current-map models and textures folders, including subfolders. No assets are copied and no sources change before confirm. Uses the same ghost and hit test as Add object. Inspect preview_state.modelPlacement for the token and position. No physical input is captured.",
+        RegisterJob(registry, "source_world_placement", "Prepare a project glTF object for a source map, preview it at a viewport surface point, confirm one undoable source addition, or cancel. Models must be in common/current-map model folders, including subfolders. External PNGs can be anywhere in the project if each affected map resolves the referenced files. No assets are copied and no sources change before confirm. Uses the same ghost and hit test as Add object. Inspect preview_state.modelPlacement for the token and position. No physical input is captured.",
             [PreviewParameter, DocumentParameter, RevisionParameter, CreationParentParameter, P("action", "string", "Placement action.", true, "begin", "get", "set", "confirm", "cancel"),
              P("model", "string", "Project-relative glTF/GLB path for begin."), P("name", "string", "Optional unused object name; omitted generates one."),
              P("token", "string", "Current placement token for set, confirm or cancel."),

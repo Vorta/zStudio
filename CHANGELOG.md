@@ -4,6 +4,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active devel
 
 ## 0.13.6 — Unreleased
 
+- Place models that use external PNGs anywhere in the source project, including M1’s floodlight with its shared lens flare texture. The map must resolve the referenced PNG.
+
 - Paint and erase polygon zones on M2 and other map-owned models used by multiple missions. Every mission that inherits the edited assignment uses the new zones on rebuild.
 
 - RECOIL map Flycam previews the mission draw distance and opening fog. Press R or F to toggle either while flying. Landmark scenery remains visible beyond the ordinary draw limit.

@@ -95,7 +95,7 @@ internal static class ModelPlacementMcpChecks
                 {
                     typeof(MainWindow).GetMethod("ApplyTheme", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(main, [theme]);
                     var browser = new SourceObjectBrowser(main, fixture.Project, "m1", ct => Task.Run(() => zStudio.Core.Sources.SourceWorlds.Models(new(fixture.Project), "m1", ct), ct),
-                        (_, _, _) => throw new InvalidDataException("A model or texture is misplaced. Move it into the common or current map models/textures folder and update its glTF reference."),
+                        (_, _, _) => throw new InvalidDataException("The model is outside the common and current map model folders. Choose a model from one of those folders."),
                         "Inside Shared. This source is shared: the change affects all 2 copies in this map and maps m1.");
                     browser.Show();
                     var list = (System.Windows.Controls.ListBox)typeof(SourceObjectBrowser).GetField("list", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(browser)!;

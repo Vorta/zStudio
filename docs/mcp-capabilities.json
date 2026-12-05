@@ -479,7 +479,7 @@
     {
       "gui": "MainWindow.ModelPlacement:Controls",
       "tools": ["zstudio_source_world_models", "zstudio_source_world_placement"],
-      "note": "Add object offers a searchable project model browser with Browse, Refresh and editable name. Place prepares a transient textured ghost. Pointer coordinates use source_world_placement set screenPoint; left click confirms one undoable source addition, Esc or Cancel abandons it. preview_state.modelPlacement reports token and coordinates. Models and PNG textures must be in common/current-map models and textures folders, including subfolders."
+      "note": "Add object offers a searchable project model browser with Browse, Refresh and editable name. Place prepares a transient textured ghost. Pointer coordinates use source_world_placement set screenPoint; left click confirms one undoable source addition, Esc or Cancel abandons it. preview_state.modelPlacement reports token and coordinates. Models must be in common/current-map model folders, including subfolders. External PNGs can be anywhere in the project if each affected map resolves the referenced files."
     },
     {
       "gui": "MainWindow.Zmap:Editor",
