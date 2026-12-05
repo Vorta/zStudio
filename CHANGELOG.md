@@ -4,6 +4,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`; the 0.x series is under active devel
 
 ## 0.13.6 — Unreleased
 
+- Paint and erase polygon zones on M2 and other map-owned models used by multiple missions. Every mission that inherits the edited assignment uses the new zones on rebuild.
+
 - RECOIL map Flycam previews the mission draw distance and opening fog. Press R or F to toggle either while flying. Landmark scenery remains visible beyond the ordinary draw limit.
 
 - Export the 6 MiB Direct3D texture pack for reRECOIL v1. The export grid shows each 16-bit pack by budget, including the single larger pack a mission needs for MAX.

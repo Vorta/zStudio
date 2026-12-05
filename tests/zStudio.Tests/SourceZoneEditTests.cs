@@ -299,10 +299,11 @@ public sealed class SourceZoneEditTests
         Assert.Equal(history, f.Workspace.UndoCount); Assert.Equal(before, f.Workspace.Read(Master, Token));
     }
 
-    [Fact]
-    public async Task PolygonPaintingRefusesForeignReferencesUnlessTheirOuterProfileShieldsTheAssignment()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PolygonStrokesUpdateInheritingMissionsAndPreservePlacementOverrides(bool hasOverride)
     {
-        // A map-owned prefab may also be placed by another map. Painting its defaults must not silently change that map.
         using Fixture f = new();
         var geometry = JsonNode.Parse(f.GeometryBytes)!.AsObject();
         geometry["nodes"]![0]!["name"] = "prefab";
@@ -313,51 +314,29 @@ public sealed class SourceZoneEditTests
         f.Files.Write("gamegen/m1.gs", script.Replace("GameZWriteZBDFile", "LoadGameGen zone.gltf prefab_load\r\nGameZWriteZBDFile", StringComparison.Ordinal));
         const string foreignMaster = "data/m2/models/m2.gltf";
         GltfDocument other = new();
-        other.Roots.Add(new() { Name = "foreign_placement", Extras = new() { [WorldGltf.Key] = new JsonObject
-            { ["ref"] = "../../m1/models/zone.gltf", ["zoneOverrides"] = WorldGltf.WriteZoneOverride(profile, Token) } } });
-        byte[] shielded = other.Write("m2.bin", Token).Json;
-        f.Files.Write(foreignMaster, shielded);
+        JsonObject placement = new() { ["ref"] = "../../m1/models/zone.gltf" };
+        if (hasOverride) placement["zoneOverrides"] = WorldGltf.WriteZoneOverride(profile, Token);
+        other.Roots.Add(new() { Name = "foreign_placement", Extras = new() { [WorldGltf.Key] = placement } });
+        f.Files.Write(foreignMaster, other.Write("m2.bin", Token).Json);
         var m1 = await SourceWorlds.LoadSceneAsync(f.Files.Project, "m1", f.Workspace.Overlay(), Token);
         SourceZoneSelection Face(SourceSceneSnapshot source) => SourceZoneEdits.FromCompiled(source.BuildState,
             GameZWriter.NodeSlots(source.World, Token)[source.World.Nodes.Single(n => n.Name == "prefab")], 0);
-        var selected = Face(m1);
-        var allowed = SourceZoneEdits.PlanPolygonZones(f.Workspace, m1.BuildState, [selected], 8, false, Token);
-        Assert.Equal(Geometry, Assert.Single(allowed.Changes).Relative);
-        Assert.False(f.Workspace.IsDirty);
-        var cached = f.Workspace.BeginPreparedEdit();
-        var cachedPlan = SourceZoneEdits.PlanPolygonZones(cached.Workspace, m1.BuildState, [selected], 8, false, Token);
-        cached.Workspace.Apply(cachedPlan.Label, cachedPlan.Changes.Select(c => (c.Relative, (byte[]?)c.Content)), Token);
-
-        // Only this foreign glTF changes: the current map's scripts and its build proof stay identical. An earlier
-        // allowed stroke cannot cache away an external reference's new dependence on the prefab defaults.
-        var unshielded = JsonNode.Parse(shielded)!.AsObject();
-        unshielded["nodes"]![0]!["extras"]![WorldGltf.Key]!.AsObject().Remove("zoneOverrides");
-        f.Files.Write(foreignMaster, unshielded.ToJsonString());
-        var changedDependency = Assert.Throws<SourceFileChangedException>(() => f.Workspace.AcceptPreparedEdit(cached, Token));
-        Assert.Contains(foreignMaster, changedDependency.Files);
-        var m2 = await SourceWorlds.LoadSceneAsync(f.Files.Project, "m2", f.Workspace.Overlay(), Token);
-        Assert.Equal(Geometry, m2.BuildState.Provenance[Face(m2).SceneNode].ModelFile);
-        var original = Directory.EnumerateFiles(f.Files.Project, "*", SearchOption.AllDirectories)
-            .ToDictionary(path => path, path => SourceProject.Sha256(File.ReadAllBytes(path)));
-        long revision = f.Workspace.Revision, contentRevision = f.Workspace.ContentRevision;
-        var prepared = f.Workspace.BeginPreparedEdit();
-        var refusal = Assert.Throws<InvalidDataException>(() => SourceZoneEdits.PlanPolygonZones(prepared.Workspace, m1.BuildState, [selected], 8, false, Token));
-        Assert.Contains("m2", refusal.Message); Assert.Contains(Geometry, refusal.Message);
-        Assert.Equal(revision, f.Workspace.Revision); Assert.Equal(contentRevision, f.Workspace.ContentRevision);
-        Assert.Equal(0, f.Workspace.UndoCount); Assert.Empty(f.Workspace.History); Assert.False(f.Workspace.IsDirty);
-        Assert.Equal(0, prepared.Workspace.Revision); Assert.Empty(prepared.Workspace.History); Assert.False(prepared.Workspace.IsDirty);
-        Assert.All(original, source => Assert.Equal(source.Value, SourceProject.Sha256(File.ReadAllBytes(source.Key))));
-
-        // A complete outer override is independent: painting the defaults changes m1 while m2 retains its zones.
-        f.Files.Write(foreignMaster, shielded);
-        allowed = SourceZoneEdits.PlanPolygonZones(f.Workspace, m1.BuildState, [selected], 8, false, Token);
-        f.Workspace.Apply(allowed.Label, allowed.Changes.Select(c => (c.Relative, (byte[]?)c.Content)), Token);
-        var painted = await SourceWorlds.LoadSceneAsync(f.Files.Project, "m1", f.Workspace.Overlay(), Token);
-        var isolated = await SourceWorlds.LoadSceneAsync(f.Files.Project, "m2", f.Workspace.Overlay(), Token);
-        uint Zones(SourceSceneSnapshot source) => Assert.Single(SourceZoneEdits.Inspect(f.Workspace, source.BuildState, [Face(source)], token: Token).Targets).Word;
-        Assert.Equal(new byte[] { 1, 3, 8 }, SourceZoneEdits.PolygonZoneIds(Zones(painted)));
-        Assert.Equal(f.Profile.MeshPolygons[0][0], Zones(isolated));
-        Assert.Equal([Geometry], f.Workspace.DirtyFiles);
+        async Task Stroke(byte zone, bool erase, byte[] expected)
+        {
+            var stroke = SourceZoneEdits.PlanPolygonZones(f.Workspace, m1.BuildState, [Face(m1)], zone, erase, Token);
+            Assert.Equal(1, stroke.Changed);
+            Assert.Equal(Geometry, Assert.Single(stroke.Changes).Relative);
+            f.Workspace.Apply(stroke.Label, stroke.Changes.Select(c => (c.Relative, (byte[]?)c.Content)), Token);
+            m1 = await SourceWorlds.LoadSceneAsync(f.Files.Project, "m1", f.Workspace.Overlay(), Token);
+            var m2 = await SourceWorlds.LoadSceneAsync(f.Files.Project, "m2", f.Workspace.Overlay(), Token);
+            byte[]? Zones(SourceSceneSnapshot source) => SourceZoneEdits.PolygonZoneIds(
+                source.World.Nodes.Single(n => n.Name == "prefab").Model!.Polygons[0].Zone);
+            Assert.Equal(expected, Zones(m1));
+            Assert.Equal(hasOverride ? new byte[] { 1, 3 } : expected, Zones(m2));
+            Assert.Equal([Geometry], f.Workspace.DirtyFiles);
+        }
+        await Stroke(8, false, [1, 3, 8]);
+        await Stroke(1, true, [3, 8]);
     }
 
     [Theory]

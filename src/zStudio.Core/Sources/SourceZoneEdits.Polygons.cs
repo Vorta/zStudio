@@ -83,7 +83,7 @@ public static partial class SourceZoneEdits
     /// <summary>
     /// Plans one stroke of the polygon zone tools: <paramref name="zone"/> painted on (or erased from) each selected source
     /// polygon, in the file that holds the occurrence's assignment. Only polygons of the map's own models take it; every
-    /// placement of such a model in the map changes with it. Nothing is accepted or saved here.
+    /// occurrence that inherits the edited assignment uses it when built. Nothing is accepted or saved here.
     /// </summary>
     public static SourcePolygonZoneStroke PlanPolygonZones(SourceWorkspace workspace, SourceSceneState build,
         IReadOnlyList<SourceZoneSelection> selections, byte zone, bool erase, CancellationToken token = default)
@@ -98,7 +98,6 @@ public static partial class SourceZoneEdits
             if (PolygonZoneRefusal(build, folder, selection.SceneNode) is { } refusal) throw Bad(refusal);
         }
         var context = Prepare(workspace, build, selections, token, MaximumStrokeOccurrences, scanMissions: false);
-        RequireMissionOwnedAssignments(workspace, context, build.Mission, folder, token);
         int changed = 0, unchanged = 0;
         List<SourceZoneSelection> full = [];
         HashSet<SourceZoneTarget> counted = [];
@@ -140,68 +139,6 @@ public static partial class SourceZoneEdits
         string polygons = changed == 1 ? "1 polygon" : $"{changed:N0} polygons";
         return new(erase ? $"Erase {name} from {polygons}" : $"Paint {name} on {polygons}",
             changed == 0 ? [] : context.Sources.Changes(), changed, unchanged, full);
-    }
-
-    private sealed record ForeignAssignments(IReadOnlyList<(string Mission, string Root)> Loads,
-        IReadOnlyDictionary<string, string> ReadHashes, IReadOnlyDictionary<string, string> MissionsBySite);
-    private static readonly Dictionary<string, ForeignAssignments> foreignAssignments = [];
-    /// <summary>
-    /// Refuses writes to assignment sites an effective occurrence in another mission inherits. The full, bounded
-    /// reference closure matters: a model can reach this map's folder without its script loading that folder, and an
-    /// outer authored profile can shield it. Traces run each stroke; a cached closure is reused only after every model
-    /// and buffer it read has the same content. Both paths register those reads as prepared-edit dependencies.
-    /// </summary>
-    private static void RequireMissionOwnedAssignments(SourceWorkspace workspace, Context context, string mission, string folder, CancellationToken token)
-    {
-        var assignments = ReadForeignAssignments(workspace, mission, folder, token);
-        foreach (var (site, asset) in context.Assets)
-            if (assignments.MissionsBySite.TryGetValue(site, out string? other))
-                throw Bad($"{other} also inherits polygon zones from {JsonData.ShownText(asset.OwnerPath, 160)}; polygon zones are painted only on assignments no other mission uses.");
-    }
-
-    private static ForeignAssignments ReadForeignAssignments(SourceWorkspace workspace, string mission, string folder, CancellationToken token)
-    {
-        SourceEmbeddedZones sources = new(workspace, token, trackReads: true);
-        List<(string Mission, string Root)> loads = [];
-        long loadCharacters = 0;
-        foreach (string other in Missions(workspace, token))
-        {
-            token.ThrowIfCancellationRequested();
-            if (other.Equals(mission, StringComparison.OrdinalIgnoreCase)) continue;
-            IReadOnlyList<string> roots;
-            // Keep allowing a mission whose scripts are still being authored; once it traces, its whole reference
-            // closure must be inspectable before the assignments can be claimed by this map alone.
-            try { roots = sources.ConsumerRoots(other); }
-            catch (InvalidDataException) { continue; }
-            foreach (string root in roots)
-            {
-                token.ThrowIfCancellationRequested();
-                if (loads.Count >= SourceEmbeddedZones.MaximumAssets || other.Length + root.Length > (16L << 20) - loadCharacters)
-                    throw Bad("The foreign mission loads exceed their inspection allowance.");
-                loadCharacters += other.Length + root.Length;
-                loads.Add((other, root));
-            }
-        }
-        string key = workspace.Root + "|" + mission + "|" + folder;
-        ForeignAssignments? cached;
-        lock (foreignAssignments) foreignAssignments.TryGetValue(key, out cached);
-        if (cached != null && cached.Loads.SequenceEqual(loads))
-        {
-            var current = workspace.ReadEditHashes(cached.ReadHashes.Keys, token);
-            if (cached.ReadHashes.All(read => current.TryGetValue(read.Key, out var hash) && hash == read.Value)) return cached;
-        }
-        Dictionary<string, string> missionsBySite = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var (other, root) in loads)
-            foreach (var occurrence in sources.Closure(root))
-            {
-                token.ThrowIfCancellationRequested();
-                if (!Folder(occurrence.ModelPath).Equals(folder, StringComparison.OrdinalIgnoreCase)) continue;
-                foreach (string site in occurrence.AssignmentSites ?? [occurrence.Key])
-                    if (Folder(site[..site.IndexOf('|')]).Equals(folder, StringComparison.OrdinalIgnoreCase)) missionsBySite.TryAdd(site, other);
-            }
-        var found = new ForeignAssignments(loads, sources.ReadHashes, missionsBySite);
-        lock (foreignAssignments) { if (foreignAssignments.Count >= 8) foreignAssignments.Clear(); foreignAssignments[key] = found; }
-        return found;
     }
 
     private static string Folder(string path)
