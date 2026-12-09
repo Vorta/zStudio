@@ -76,8 +76,8 @@
       "zstudio.mcp": {
         "type": "Project",
         "dependencies": {
-          "ModelContextProtocol.Core": "[2.4.0, )",
-          "zStudio.Application": "[0.12.4, )"
+          "ModelContextProtocol.Core": "[2.4.1, )",
+          "zStudio.Application": "[0.13.6, )"
         }
       },
       "zstudio.rendering": {
@@ -87,7 +87,7 @@
           "Vortice.DXGI": "[3.8.3, )",
           "Vortice.Direct3D11": "[3.8.3, )",
           "Vortice.Direct3D9": "[3.8.3, )",
-          "zStudio.Core": "[0.12.4, )"
+          "zStudio.Core": "[0.13.6, )"
         }
       },
       "Clipper2": {
@@ -98,9 +98,9 @@
       },
       "ModelContextProtocol.Core": {
         "type": "CentralTransitive",
-        "requested": "[2.4.0, )",
-        "resolved": "2.4.0",
-        "contentHash": "q98pZMlcxhsh0LpGXcT2ow7sGNveCPhDlJT3zJ7Cz5nNyPmPkm8P57dUIUpzv1w6qWbdSZcR/Z+RbZtNYjEmXQ==",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.11.0"
         }
@@ -147,6 +147,7 @@
         }
       }
     },
+    "net11.0-windows7.0/linux-x64": {},
     "net11.0-windows7.0/win-x64": {}
   }
 }
